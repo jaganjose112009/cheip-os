@@ -1,0 +1,197 @@
+name: Build lk2nd (Nokia 3.2 deadpool)
+
+on:
+  workflow_dispatch:
+    inputs:
+      dtb_name:
+        description: "Linux device tree base name (no .dtb)"
+        required: false
+        default: "sdm429-nokia-deadpool"
+      lk2nd_repo:
+        description: "lk2nd git repository"
+        required: false
+        default: "https://github.com/msm8916-mainline/lk2nd.git"
+      lk2nd_ref:
+        description: "lk2nd branch or commit"
+        required: false
+        default: "main"
+
+jobs:
+  build-lk2nd:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - name: Checkout cheip-os fork
+        uses: actions/checkout@v4
+
+      - name: Install build tools
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q gcc-arm-none-eabi device-tree-compiler python3
+
+      - name: Clone lk2nd
+        run: |
+          git clone --branch "${{ inputs.lk2nd_ref }}" "${{ inputs.lk2nd_repo }}" lk2nd
+          cd lk2nd
+          git log -1 --oneline
+
+      - name: Apply Cheip OS lk/cheip-sd.patch
+        run: |
+          cd lk2nd
+          test -f ../lk/cheip-sd.patch
+          git apply --check ../lk/cheip-sd.patch
+          git apply ../lk/cheip-sd.patch
+          echo "Applied lk/cheip-sd.patch cleanly."
+
+      - name: Add Nokia 3.2 (deadpool / DPL_sprout) device tree to lk2nd
+        env:
+          DTB_NAME: ${{ inputs.dtb_name }}
+        run: |
+          cat > lk2nd/lk2nd/device/dts/msm8952/sdm429-qrd-3.dts <<EOF
+          // SPDX-License-Identifier: BSD-3-Clause
+
+          /dts-v1/;
+
+          #include <skeleton64.dtsi>
+          #include <lk2nd.dtsi>
+
+          / {
+          	qcom,msm-id = <QCOM_ID_SDM429 0>;
+          	qcom,board-id = <QCOM_BOARD_ID_QRD 3>;
+          	/* Bootloader appears to really want to access symbols */
+          	__symbols__ {};
+          };
+
+          &lk2nd {
+          	/* Verified from Nokia 3.2 (DPL_sprout):
+          	 *   /proc/device-tree/qcom,msm-id = <0x162 0> (QCOM_ID_SDM429)
+          	 *   DTBO[23] qcom,board-id = <0xb 3> (QCOM_BOARD_ID_QRD 3)
+          	 *   Panel: qcom,mdss_dsi_st7703_720p_ski_video
+          	 *   Active slot at backup time: _b
+          	 */
+          	model = "HMD Global Nokia 3.2 (deadpool)";
+          	compatible = "nokia,deadpool";
+
+          	lk2nd,dtb-files = "${DTB_NAME}";
+          };
+          EOF
+
+          python3 - <<'PY'
+          path = "lk2nd/lk2nd/device/dts/msm8952/rules.mk"
+          with open(path, "r", encoding="utf-8") as f:
+              text = f.read()
+          entry = "\t$(LOCAL_DIR)/sdm429-qrd-3.dtb \\\n"
+          anchor = "\t$(LOCAL_DIR)/sdm429-samsung-gtowifi.dtb \\\n"
+          if entry in text:
+              print("sdm429-qrd-3.dtb already listed in rules.mk")
+          elif anchor in text:
+              text = text.replace(anchor, anchor + entry, 1)
+              with open(path, "w", encoding="utf-8") as f:
+                  f.write(text)
+              print("Added sdm429-qrd-3.dtb to rules.mk")
+          else:
+              raise SystemExit("ERROR: Could not find anchor in " + path)
+          PY
+
+          grep -n "sdm429-qrd-3" lk2nd/lk2nd/device/dts/msm8952/rules.mk
+
+      - name: Build lk2nd-msm8952
+        run: |
+          cd lk2nd
+          make TOOLCHAIN_PREFIX=arm-none-eabi- lk2nd-msm8952 -j"$(nproc)"
+          IMG="build-lk2nd-msm8952/lk2nd.img"
+          test -s "$IMG"
+          SIZE=$(stat -c%s "$IMG")
+          echo "lk2nd.img size: $SIZE bytes ($((SIZE / 1024)) KiB)"
+          if [ "$SIZE" -gt $((512 * 1024)) ]; then
+            echo "::error::lk2nd.img is larger than 512 KiB!"
+            exit 1
+          fi
+
+      - name: Build minimal DTBO (dtbo-qrd-3.img)
+        run: |
+          mkdir -p out
+          cat > out/qrd-3.dts <<'EOF'
+          /dts-v1/;
+
+          / {
+          	qcom,board-id = <0xb 3>;
+
+          	__fixups__ {};
+          };
+          EOF
+          dtc -O dtb -o out/qrd-3.dtbo -b 0 -@ out/qrd-3.dts
+
+          python3 - <<'PY'
+          import struct
+
+          with open("out/qrd-3.dtbo", "rb") as f:
+              dtb = f.read()
+
+          # Android DT Table Header v0 (32 bytes) + 1 entry (32 bytes)
+          magic = 0xD7B7AB1E
+          header_size = 32
+          entry_size = 32
+          entry_count = 1
+          entries_offset = 32
+          page_size = 2048
+          version = 0
+          dt_offset = header_size + entry_size * entry_count
+          total_size = dt_offset + len(dtb)
+
+          header = struct.pack(
+              ">8I",
+              magic,
+              total_size,
+              header_size,
+              entry_size,
+              entry_count,
+              entries_offset,
+              page_size,
+              version,
+          )
+          entry = struct.pack(
+              ">8I",
+              len(dtb),
+              dt_offset,
+              0,  # id
+              0,  # rev
+              0, 0, 0, 0,  # custom[0..3]
+          )
+          with open("out/dtbo-qrd-3.img", "wb") as f:
+              f.write(header + entry + dtb)
+          print(f"Wrote out/dtbo-qrd-3.img ({total_size} bytes)")
+          PY
+
+      - name: Package artifacts and build info
+        env:
+          DTB_NAME: ${{ inputs.dtb_name }}
+        run: |
+          cp lk2nd/build-lk2nd-msm8952/lk2nd.img out/lk2nd.img
+          cp lk2nd/build-lk2nd-msm8952/lk.bin out/lk.bin
+          {
+            echo "Device: Nokia 3.2 (deadpool / DPL_sprout)"
+            echo "SoC: Qualcomm SDM429 (qcom,msm-id = 0x162 / 354)"
+            echo "Board ID: QRD 3 (qcom,board-id = 0xb 0x3)"
+            echo "Panel: qcom,mdss_dsi_st7703_720p_ski_video"
+            echo "Active slot (at backup): _b"
+            echo "lk2nd dtb hint: ${DTB_NAME}"
+            echo "cheip-os commit: $(git rev-parse HEAD)"
+            echo "lk2nd commit: $(git -C lk2nd rev-parse HEAD)"
+            echo "lk/cheip-sd.patch: applied"
+            echo ""
+            echo "SHA-256 checksums:"
+            (cd out && sha256sum lk2nd.img lk.bin dtbo-qrd-3.img)
+          } > out/build-info.txt
+          cat out/build-info.txt
+
+      - name: Upload build artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: lk2nd-nokia-3.2-deadpool
+          path: |
+            out/lk2nd.img
+            out/lk.bin
+            out/dtbo-qrd-3.img
+            out/build-info.txt
+          if-no-files-found: error
