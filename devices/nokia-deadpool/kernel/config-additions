@@ -1,0 +1,37 @@
+# Device-specific kernel config for linux-nokia-deadpool (SDM429).
+# Merged on top of config-nokia-deadpool.aarch64 (copied from
+# devices/samsung-gtowifi/kernel/config-samsung-gtowifi.aarch64).
+
+# PMIC thermal zones
+CONFIG_QCOM_SPMI_ADC_TM5=y
+
+# Display and GPU: SDM429 uses the 12nm DSI PHY.
+# Nokia 3.2 panel string: qcom,mdss_dsi_st7703_720p_ski_video
+CONFIG_DRM_MSM_DSI_12NM_PHY=y
+CONFIG_DRM_PANEL_SITRONIX_ST7703=m
+# Use MDP5, not DPU (verified on SDM429 in samsung-gtowifi: DPU gets no vblank IRQ).
+# CONFIG_DRM_MSM_DPU is not set
+
+# Backlight chain built in (same reason as samsung-gtowifi)
+CONFIG_QCOM_PBS=y
+CONFIG_LEDS_CLASS_MULTICOLOR=y
+CONFIG_LEDS_QCOM_LPG=y
+
+# Hang / panic debugging with ramoops
+CONFIG_DETECT_HUNG_TASK=y
+CONFIG_DEFAULT_HUNG_TASK_TIMEOUT=60
+CONFIG_SOFTLOCKUP_DETECTOR=y
+
+# USB OTG
+CONFIG_EXTCON_QCOM_PMIC_UUSB=y
+CONFIG_REGULATOR_QCOM_USB_VBUS=y
+CONFIG_USB_STORAGE=y
+
+# Suspend debugging
+CONFIG_PM_DEBUG=y
+CONFIG_PM_ADVANCED_DEBUG=y
+CONFIG_PM_SLEEP_DEBUG=y
+CONFIG_QCOM_RPM_MASTER_STATS=y
+
+# Avoid unrelated panel driver build break on Linux 7.2
+# CONFIG_DRM_PANEL_HUAWEI_AGASSI is not set

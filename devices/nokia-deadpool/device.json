@@ -1,0 +1,28 @@
+{
+  "name": "Nokia 3.2",
+  "codename": "nokia-deadpool",
+  "arch": "aarch64",
+  "soc": "Snapdragon 429 (SDM429)",
+  "ram": "3 GB",
+  "pmos_device": "nokia-deadpool",
+  "status": "port",
+  "maintainer": "",
+  "works": [],
+  "missing": [
+    "lk2nd-boot",
+    "display",
+    "touch",
+    "usb",
+    "battery",
+    "wifi",
+    "gpu",
+    "sensors",
+    "bluetooth",
+    "audio",
+    "modem",
+    "camera",
+    "deep-sleep"
+  ],
+  "install": "fastboot",
+  "notes": "Nokia 3.2 (DPL_sprout / deadpool, Wingtech T89626EA3, 3 GB RAM). SDM429 (qcom,msm-id 0x162 / 354, qcom,board-id QRD 3 / 0xb 3, qcom,pmic-id 0x10016 0x25 0 0). 720x1520 6.26-inch IPS LCD (ST7703 panel: qcom,mdss_dsi_st7703_720p_ski_video, rst gpio60, te gpio24; simple-framebuffer at 0x90001000). Touch: FocalTech fts_ts @ 0x38 on blsp1_i2c3 (irq gpio65, rst gpio64). Keys: Google Assist gpio90, VolUp gpio91, VolDown pm8953_resin, Power pm8953_pwrkey. SD CD: gpio67. A/B partition scheme (active slot: _b, page size 2048). Kernel base: yarons/linux_msm89x7 gtowifi/android-7.2.8-r21 + 0001-arm64-dts-qcom-add-nokia-deadpool.patch."
+}
