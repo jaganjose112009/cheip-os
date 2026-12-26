@@ -1,8 +1,10 @@
 # HMD Global Nokia 3.2 (`nokia-deadpool` / `DPL_sprout`)
 
-> **Work in progress.** Do not flash as a daily driver. First milestone is
-> booting `lk2nd` reliably on slot `_a` while keeping working `crDroid` safe on
-> slot `_b`.
+> **Work in progress.** Do not flash as a daily driver. As of 2026-12-26,
+> lk2nd v3 boots on slot `_a` and chainloads the Cheip OS kernel to a
+> postmarketOS initramfs debug shell (display works, touch does not). The
+> Cheip rootfs has not been flashed; crDroid 13 on slot `_b` is untouched
+> and the phone is left booting slot `_b`.
 
 ## Verified hardware info (read directly from the phone & backup)
 
@@ -10,21 +12,95 @@
 | --- | --- |
 | Codename | `deadpool` / `DPL_sprout` |
 | Board ID string | `T89626EA3` (Wingtech ODM) |
-| SoC | Qualcomm Snapdragon 429 (`SDM429`, 4× Cortex-A53, Adreno 504) |
+| SoC | Qualcomm Snapdragon 429 (`SDM429`, 4x Cortex-A53, Adreno 504) |
 | `qcom,msm-id` | `<0x162 0>` (`QCOM_ID_SDM429 0`) |
 | `qcom,board-id` (active `DTBO[23]`) | `<0xb 3>` (`QCOM_BOARD_ID_QRD 3`) |
 | `qcom,pmic-id` | `<0x10016 0x25 0 0>` |
-| Screen | 720×1520, 6.26" IPS LCD (`qcom,mdss_dsi_st7703_720p_ski_video`) |
+| Screen | 720x1520, 6.26" IPS LCD (`qcom,mdss_dsi_st7703_720p_ski_video`) |
 | Console / bootdevice | `ttyMSM0,115200` (`0x78B0000`), `7824900.sdhci` |
-| Partition layout | A/B (active slot at backup: `_b`), boot header v1, page size `2048` |
+| Partition layout | A/B, page size `2048`, stock Android boot header v1 |
+
+## Verified bring-up (2026-12-26)
+
+- **lk2nd v3** built by `.github/workflows/build-lk2nd-deadpool.yml`
+  (`LK2ND_QCDTBS=""`, 31 `ADTBS`, `lk2nd.img` 333,840 bytes) answers
+  `getvar product` with `lk2nd-msm8952`, `lk2nd:version` with
+  `23.1-next-de1b35f4-20261218-dirty`, `lk2nd:model` with
+  `HMD Global Nokia 3.2 (deadpool)`, `lk2nd:compatible` with
+  `nokia,deadpool` and `lk2nd:panel` with
+  `qcom,mdss_dsi_st7703_720p_ski_video`.
+- A RAM boot of the stock `SDM429 MTP` DTB with a diagnostic `/lk2nd` node
+  added produced the lk2nd log:
+  `Active Slot: (_b)`, `Detected device: HMD Global Nokia 3.2 (deadpool)
+  (compatible: nokia,deadpool)`, `MDP continuous splash detected: pipe RGB_0,
+  base: 0x90001000, stride: 2160, src: 720x1520`, and a virtual `lk2nd`
+  partition of `512 KiB` split from `boot`.
+- **Persistent slot `_a` boot:** `boot_a` holds a combined image: the first
+  512 KiB are `lk2nd.img` (v3) followed by zero padding to 512 KiB, then
+  `nokia-deadpool-boot.img` at `boot_a + 512 KiB`. `dtbo_a` holds the minimal
+  QRD 3 overlay (`qcom,board-id = <0xb 3>`, empty `__fixups__`). With slot
+  `_a` active, the stock bootloader starts lk2nd, lk2nd reads the boot image
+  from its virtual `boot` partition and boots the mainline kernel.
+- **Cheip kernel:** the `Port images` run `51914136079` (release `ports`,
+  version `0.6.46`) built `nokia-deadpool-boot.img` with Linux
+  `7.2.8-msm89x7` (gzip kernel + appended 53,996-byte DTB,
+  `sdm429-nokia-deadpool.dts`). It booted to the postmarketOS initramfs
+  debug shell: the display shows the on-screen keyboard and terminal, but
+  touch input does not work yet. The rootfs was not flashed, so initramfs
+  stays in its debug shell.
+- **crDroid 13 on slot `_b`** was never modified: `boot_b` and `dtbo_b` are
+  stock/crDroid, `slot-unbootable:b` is `No`, and the active slot was set
+  back to `_b` after testing.
+
+## Slot layout and switching
+
+```sh
+# From Android: enter the stock bootloader
+adb reboot bootloader
+# Or with the phone off: hold Volume Down and press Power.
+
+fastboot getvar product          # "Deadpool" = stock bootloader
+fastboot getvar current-slot
+
+# Boot Cheip OS from slot _a (stored, not needed for every test)
+fastboot set_active a
+fastboot reboot                 # lk2nd -> Cheip kernel -> debug shell
+
+# Back to crDroid 13 on slot _b
+# With slot _a active: hold Volume Down + Power at power-on -> stock fastboot
+fastboot set_active b
+fastboot reboot
+```
+
+The combined slot-a image is built locally from the v3 artifacts: append
+`lk2nd.img` padded with zeros to 524,288 bytes followed by
+`nokia-deadpool-boot.img`, flash it with `fastboot flash boot_a <image>`
+from stock fastboot, then `fastboot set_active a`. Never write it to
+`boot_b`.
+
+Known quirk: `fastboot getvar all` in lk2nd fastboot wedged the USB link on
+Windows; query individual variables instead.
 
 ## Reference trees
-- Kernel base: `yarons/linux_msm89x7` (`gtowifi/android-7.2.8-r21`), same SDM429 7.2.8 base used by `devices/samsung-gtowifi`.
-- Closest Nokia sibling DTS in that kernel: `arch/arm64/boot/dts/qcom/sdm439-nokia-panther.dts` (Nokia 4.2, same PM8953 + PMI632 pair and 720×1520 size).
-- Panel driver already in tree: `drivers/gpu/drm/panel/panel-sitronix-st7703.c`.
 
-## Remaining work before first Linux boot
-1. Confirm `lk2nd` boots on `deadpool` (see updated `build-lk2nd-deadpool.yml` with `qcom,pmic-id` and `LK2ND_QCDTBS=""`).
-2. Copy `devices/samsung-gtowifi/kernel/config-samsung-gtowifi.aarch64` to `kernel/config-nokia-deadpool.aarch64`.
-3. Extract Nokia 3.2's exact touchscreen IC, button GPIOs, ST7703 panel init sequence, reserved-memory map, and Wi-Fi/regulator nodes from the phone/stock firmware (never commit vendor firmware blobs to git!).
-4. Write `arch/arm64/boot/dts/qcom/sdm429-nokia-deadpool.dts` as `kernel/0001-arm64-dts-qcom-add-nokia-deadpool.patch` and build via GitHub Actions.
+- Kernel base: `yarons/linux_msm89x7` (`gtowifi/android-7.2.8-r21`), same
+  SDM429 7.2.8 base used by `devices/samsung-gtowifi`.
+- Closest Nokia sibling DTS in that kernel:
+  `arch/arm64/boot/dts/qcom/sdm439-nokia-panther.dts` (Nokia 4.2, same
+  PM8953 + PMI632 pair and 720x1520 size).
+- Panel driver already in tree:
+  `drivers/gpu/drm/panel/panel-sitronix-st7703.c`.
+- Board DTS: `kernel/0001-arm64-dts-qcom-add-nokia-deadpool.patch`
+  (`sdm429-nokia-deadpool.dts`).
+
+## Remaining work
+
+1. Flash the Cheip rootfs to `userdata` to leave the initramfs debug shell
+   and reach the full UI (this erases crDroid's user data on slot `_b`;
+   keep Android's `boot_b` intact).
+2. Fix touch: FocalTech @ `0x38` on `blsp1_i2c3`, IRQ GPIO 65, reset GPIO 64
+   (currently `edt,edt-ft5406`, no touch events).
+3. Verify the display path through the mainline ST7703/MDP5 drivers (the
+   debug shell is visible; backlight, rotation and GPU rendering untested).
+4. Bring up and test USB gadget/host, charging and battery, Wi-Fi,
+   Bluetooth, audio, modem, sensors, camera, keys, SD card and suspend.
