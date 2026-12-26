@@ -1,9 +1,10 @@
 # HMD Global Nokia 3.2 (`nokia-deadpool` / `DPL_sprout`)
 
 > **Work in progress.** Do not flash as a daily driver. As of 2026-12-26,
-> lk2nd v3 boots on slot `_a` and chainloads the Cheip OS kernel to a
-> postmarketOS initramfs debug shell (display and touch work). The
-> Cheip rootfs has not been flashed; crDroid 13 on slot `_b` is untouched.
+> lk2nd v3 boots on slot `_a` and chainloads the Cheip OS kernel into the
+> Cheip OS `0.6.46` rootfs on `userdata`; the full Cheip UI boots with
+> working display and touch. Flashing the rootfs erased crDroid's user
+> data on slot `_b`; crDroid's `boot_b` and `dtbo_b` are untouched.
 
 ## Verified hardware info (read directly from the phone & backup)
 
@@ -43,9 +44,9 @@
 - **Cheip kernel:** the `Port images` runs `51914136079` and `51970200720`
   (release `ports`, version `0.6.46`) built `nokia-deadpool-boot.img` with
   Linux `7.2.8-msm89x7` (gzip kernel + appended 53,996-byte DTB,
-  `sdm429-nokia-deadpool.dts`). It boots to the postmarketOS initramfs
-  debug shell on the 720x1520 display. The rootfs was not flashed, so
-  initramfs stays in its debug shell.
+  `sdm429-nokia-deadpool.dts`). It first booted to the postmarketOS
+  initramfs debug shell on the 720x1520 display, and now boots the full
+  Cheip UI from the rootfs below.
 - **Touch:** HMD's Nokia 3.2 kernel source identifies the controller as a
   FocalTech FT5446 (`T89626_DJ0x67_FT5446Q03_720x1520` firmware). The
   first build left `CONFIG_TOUCHSCREEN_EDT_FT5X06=m`, and no touch module
@@ -56,8 +57,17 @@
   the driver probes the controller at `0x38` on `blsp1_i2c3` through its
   generic FocalTech path, and tapping/dragging on the debug shell and
   on-screen keyboard now works.
-- **crDroid 13 on slot `_b`** was never modified: `boot_b` and `dtbo_b` are
-  stock/crDroid and `slot-unbootable:b` is `No`.
+- **Cheip OS rootfs:** release `ports` `0.6.46`, `nokia-deadpool.img.xz`
+  (347,853,912 bytes, SHA256
+  `b382c28c46fce7d0d260cc20f00a20744edd3b7d8c2d19ef440a161f77b2ec80`,
+  decompressed raw image 2,114,977,792 bytes) was verified against the
+  release manifest chunks and flashed to `userdata` from stock `Deadpool`
+  fastboot with `fastboot -S 256M flash userdata nokia-deadpool.img`
+  (5 sparse chunks, all OK). With slot `_a` active the phone boots the
+  full Cheip OS UI. This erased crDroid's user data.
+- **crDroid 13 on slot `_b`:** `boot_b` and `dtbo_b` were never modified
+  and are stock/crDroid; `slot-unbootable:b` is `No`. Its `userdata` was
+  erased by the Cheip rootfs flash.
 
 ## Slot layout and switching
 
@@ -71,7 +81,7 @@ fastboot getvar current-slot
 
 # Boot Cheip OS from slot _a (stored, not needed for every test)
 fastboot set_active a
-fastboot reboot                 # lk2nd -> Cheip kernel -> debug shell
+fastboot reboot                 # lk2nd -> Cheip kernel -> Cheip UI
 
 # Back to crDroid 13 on slot _b
 # With slot _a active: hold Volume Down + Power at power-on -> stock fastboot
@@ -105,11 +115,8 @@ Windows; query individual variables instead.
 
 ## Remaining work
 
-1. Flash the Cheip rootfs to `userdata` to leave the initramfs debug shell
-   and reach the full UI (this erases crDroid's user data on slot `_b`;
-   keep Android's `boot_b` intact).
-2. Verify the display path through the mainline ST7703/MDP5 drivers (the
-   debug shell is visible on the simple-framebuffer path; backlight,
-   rotation and GPU rendering untested).
-3. Bring up and test USB gadget/host, charging and battery, Wi-Fi,
+1. Verify the display path through the mainline ST7703/MDP5 drivers (the
+   UI is visible on the simple-framebuffer path; backlight, rotation and
+   GPU rendering untested).
+2. Bring up and test USB gadget/host, charging and battery, Wi-Fi,
    Bluetooth, audio, modem, sensors, camera, keys, SD card and suspend.

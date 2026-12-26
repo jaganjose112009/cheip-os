@@ -8,9 +8,11 @@
   "status": "port",
   "maintainer": "",
   "works": [
+    "boot",
     "display",
-    "lk2nd-boot",
-    "touch"
+    "storage",
+    "touch",
+    "lk2nd-boot"
   ],
   "missing": [
     "usb",
@@ -25,5 +27,5 @@
     "deep-sleep"
   ],
   "install": "fastboot",
-  "notes": "Bring-up verified 2026-12-26. lk2nd v3 (workflow build, LK2ND_QCDTBS empty, 31 ADTBS, minimal dtbo-qrd-3.img) boots on slot _a and reports lk2nd:model HMD Global Nokia 3.2 (deadpool), lk2nd:compatible nokia,deadpool, lk2nd:panel qcom,mdss_dsi_st7703_720p_ski_video. boot_a layout: 512 KiB lk2nd.img + zero padding + Cheip boot.img at +512 KiB; dtbo_a is the minimal QRD 3 overlay. lk2nd chainloads the built Linux 7.2.8-msm89x7 kernel to the postmarketOS initramfs debug shell: the 720x1520 display shows keyboard/terminal. Touch works after Port images run 51970200720 rebuilt the kernel with CONFIG_TOUCHSCREEN_EDT_FT5X06=y (boot image sha256 985177181e54e934955c96e84b1a4c5c8d533c22e450df409af31525ef21dcfb): the controller is a FocalTech FT5446 on blsp1_i2c3 at 0x38 (irq gpio65, rst gpio64), probed by the mainline EDT FT5x06 driver's generic FocalTech path. The Cheip rootfs was not flashed; crDroid 13 on slot _b is untouched. Hardware: SDM429 (qcom,msm-id 0x162 / 354, qcom,board-id QRD 3 / 0xb 3, qcom,pmic-id 0x10016 0x25 0 0), 3 GB RAM, 720x1520 ST7703 panel (rst gpio60, te gpio24; simple-framebuffer at 0x90001000), FocalTech FT5446 touch @ 0x38 on blsp1_i2c3 (irq gpio65, rst gpio64), keys gpio90/gpio91/pm8953_resin/pwrkey, SD CD gpio67. A/B partitions, page size 2048. Kernel base: yarons/linux_msm89x7 gtowifi/android-7.2.8-r21 + 0001-arm64-dts-qcom-add-nokia-deadpool.patch."
+  "notes": "Bring-up verified 2026-12-26. lk2nd v3 (workflow build, LK2ND_QCDTBS empty, 31 ADTBS, minimal dtbo-qrd-3.img) boots on slot _a and reports lk2nd:model HMD Global Nokia 3.2 (deadpool), lk2nd:compatible nokia,deadpool, lk2nd:panel qcom,mdss_dsi_st7703_720p_ski_video. boot_a layout: 512 KiB lk2nd.img + zero padding + Cheip boot.img at +512 KiB; dtbo_a is the minimal QRD 3 overlay. lk2nd chainloads the built Linux 7.2.8-msm89x7 kernel into the Cheip OS 0.6.46 rootfs on userdata: release nokia-deadpool.img.xz (347,853,912 B, sha256 b382c28c46fce7d0d260cc20f00a20744edd3b7d8c2d19ef440a161f77b2ec80) verified against the manifest and flashed to userdata from stock Deadpool fastboot with sparse chunks (raw image 2,114,977,792 B); the full Cheip UI boots on the 720x1520 display with working touch (Port images run 51970200720 built CONFIG_TOUCHSCREEN_EDT_FT5X06=y into boot image sha256 985177181e54e934955c96e84b1a4c5c8d533c22e450df409af31525ef21dcfb; the FocalTech FT5446 at 0x38 on blsp1_i2c3, irq gpio65, rst gpio64, probes through the mainline EDT FT5x06 driver's generic FocalTech path). Flashing the rootfs erased crDroid's user data on slot _b; boot_b and dtbo_b remain stock/crDroid. Hardware: SDM429 (qcom,msm-id 0x162 / 354, qcom,board-id QRD 3 / 0xb 3, qcom,pmic-id 0x10016 0x25 0 0), 3 GB RAM, 720x1520 ST7703 panel (rst gpio60, te gpio24; simple-framebuffer at 0x90001000), FocalTech FT5446 touch @ 0x38 on blsp1_i2c3 (irq gpio65, rst gpio64), keys gpio90/gpio91/pm8953_resin/pwrkey, SD CD gpio67. A/B partitions, page size 2048. Kernel base: yarons/linux_msm89x7 gtowifi/android-7.2.8-r21 + 0001-arm64-dts-qcom-add-nokia-deadpool.patch."
 }
