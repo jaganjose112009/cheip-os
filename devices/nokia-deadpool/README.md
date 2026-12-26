@@ -2,9 +2,8 @@
 
 > **Work in progress.** Do not flash as a daily driver. As of 2026-12-26,
 > lk2nd v3 boots on slot `_a` and chainloads the Cheip OS kernel to a
-> postmarketOS initramfs debug shell (display works, touch does not). The
-> Cheip rootfs has not been flashed; crDroid 13 on slot `_b` is untouched
-> and the phone is left booting slot `_b`.
+> postmarketOS initramfs debug shell (display and touch work). The
+> Cheip rootfs has not been flashed; crDroid 13 on slot `_b` is untouched.
 
 ## Verified hardware info (read directly from the phone & backup)
 
@@ -41,16 +40,24 @@
   QRD 3 overlay (`qcom,board-id = <0xb 3>`, empty `__fixups__`). With slot
   `_a` active, the stock bootloader starts lk2nd, lk2nd reads the boot image
   from its virtual `boot` partition and boots the mainline kernel.
-- **Cheip kernel:** the `Port images` run `51914136079` (release `ports`,
-  version `0.6.46`) built `nokia-deadpool-boot.img` with Linux
-  `7.2.8-msm89x7` (gzip kernel + appended 53,996-byte DTB,
-  `sdm429-nokia-deadpool.dts`). It booted to the postmarketOS initramfs
-  debug shell: the display shows the on-screen keyboard and terminal, but
-  touch input does not work yet. The rootfs was not flashed, so initramfs
-  stays in its debug shell.
+- **Cheip kernel:** the `Port images` runs `51914136079` and `51970200720`
+  (release `ports`, version `0.6.46`) built `nokia-deadpool-boot.img` with
+  Linux `7.2.8-msm89x7` (gzip kernel + appended 53,996-byte DTB,
+  `sdm429-nokia-deadpool.dts`). It boots to the postmarketOS initramfs
+  debug shell on the 720x1520 display. The rootfs was not flashed, so
+  initramfs stays in its debug shell.
+- **Touch:** HMD's Nokia 3.2 kernel source identifies the controller as a
+  FocalTech FT5446 (`T89626_DJ0x67_FT5446Q03_720x1520` firmware). The
+  first build left `CONFIG_TOUCHSCREEN_EDT_FT5X06=m`, and no touch module
+  was present in the initramfs, so no driver loaded. Run `51970200720`
+  rebuilt the kernel with `CONFIG_TOUCHSCREEN_EDT_FT5X06=y`
+  (`nokia-deadpool-boot.img` SHA256
+  `985177181e54e934955c96e84b1a4c5c8d533c22e450df409af31525ef21dcfb`);
+  the driver probes the controller at `0x38` on `blsp1_i2c3` through its
+  generic FocalTech path, and tapping/dragging on the debug shell and
+  on-screen keyboard now works.
 - **crDroid 13 on slot `_b`** was never modified: `boot_b` and `dtbo_b` are
-  stock/crDroid, `slot-unbootable:b` is `No`, and the active slot was set
-  back to `_b` after testing.
+  stock/crDroid and `slot-unbootable:b` is `No`.
 
 ## Slot layout and switching
 
@@ -90,6 +97,9 @@ Windows; query individual variables instead.
   PM8953 + PMI632 pair and 720x1520 size).
 - Panel driver already in tree:
   `drivers/gpu/drm/panel/panel-sitronix-st7703.c`.
+- Stock kernel source: `HMD-OSS-Archive/android_kernel_nokia_3.2`
+  (`hmd/Nokia_3.2`) identifies the touch controller as FocalTech FT5446
+  and has the stock `focaltech,fts` DT node.
 - Board DTS: `kernel/0001-arm64-dts-qcom-add-nokia-deadpool.patch`
   (`sdm429-nokia-deadpool.dts`).
 
@@ -98,9 +108,8 @@ Windows; query individual variables instead.
 1. Flash the Cheip rootfs to `userdata` to leave the initramfs debug shell
    and reach the full UI (this erases crDroid's user data on slot `_b`;
    keep Android's `boot_b` intact).
-2. Fix touch: FocalTech @ `0x38` on `blsp1_i2c3`, IRQ GPIO 65, reset GPIO 64
-   (currently `edt,edt-ft5406`, no touch events).
-3. Verify the display path through the mainline ST7703/MDP5 drivers (the
-   debug shell is visible; backlight, rotation and GPU rendering untested).
-4. Bring up and test USB gadget/host, charging and battery, Wi-Fi,
+2. Verify the display path through the mainline ST7703/MDP5 drivers (the
+   debug shell is visible on the simple-framebuffer path; backlight,
+   rotation and GPU rendering untested).
+3. Bring up and test USB gadget/host, charging and battery, Wi-Fi,
    Bluetooth, audio, modem, sensors, camera, keys, SD card and suspend.
