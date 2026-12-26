@@ -17,6 +17,11 @@ CONFIG_QCOM_PBS=y
 CONFIG_LEDS_CLASS_MULTICOLOR=y
 CONFIG_LEDS_QCOM_LPG=y
 
+# Touchscreen: FocalTech @ 0x38 on blsp1_i2c3 (irq gpio65, rst gpio64).
+# Build the EDT FT5x06-family driver in (not =m) so it also probes in the
+# postmarketOS initramfs debug shell; the base config only has it as a module.
+CONFIG_TOUCHSCREEN_EDT_FT5X06=y
+
 # Hang / panic debugging with ramoops
 CONFIG_DETECT_HUNG_TASK=y
 CONFIG_DEFAULT_HUNG_TASK_TIMEOUT=60
