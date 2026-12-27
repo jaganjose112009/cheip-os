@@ -1,0 +1,16 @@
+#!/sbin/openrc-run
+
+description="Load Nokia 3.2 firmware read-only from modem_b, vendor_b, and persist"
+command="/usr/libexec/nokia-deadpool-firmware"
+
+depend() {
+	need localmount udev
+	after udev-settle
+	before networkmanager bluetooth
+}
+
+start() {
+	ebegin "Loading Nokia 3.2 firmware from stock partitions"
+	"$command" start
+	eend $?
+}

@@ -3,18 +3,26 @@ maintainer="Cheip OS <noreply@cheipstudio.org>"
 pkgname=device-nokia-deadpool
 pkgdesc="HMD Global Nokia 3.2 (deadpool / DPL_sprout)"
 pkgver=1
-pkgrel=0
+pkgrel=1
 url="https://postmarketos.org"
 license="MIT"
 arch="aarch64"
 options="!check !archcheck"
 depends="
+	iio-sensor-proxy
 	linux-nokia-deadpool
 	mkbootimg
 	postmarketos-base
 "
 makedepends="devicepkg-dev"
-source="deviceinfo"
+subpackages="
+	$pkgname-openrc
+"
+source="
+	deviceinfo
+	nokia-deadpool-firmware.sh
+	nokia-deadpool-firmware.initd
+"
 
 build() {
 	devicepkg_build $startdir $pkgname
@@ -22,4 +30,16 @@ build() {
 
 package() {
 	devicepkg_package $startdir $pkgname
+}
+
+openrc() {
+	install_if="$pkgname=$pkgver-r$pkgrel openrc"
+	depends=""
+	install -Dm755 "$srcdir"/nokia-deadpool-firmware.sh \
+		"$subpkgdir"/usr/libexec/nokia-deadpool-firmware
+	install -Dm755 "$srcdir"/nokia-deadpool-firmware.initd \
+		"$subpkgdir"/etc/init.d/nokia-deadpool-firmware
+	mkdir -p "$subpkgdir"/etc/runlevels/default
+	ln -sf /etc/init.d/nokia-deadpool-firmware \
+		"$subpkgdir"/etc/runlevels/default/nokia-deadpool-firmware
 }

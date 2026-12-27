@@ -1,19 +1,26 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Cheip OS Porter <noreply@cheipstudio.org>
-Date: Sat, 26 Dec 2026 12:15:00 +0530
-Subject: [PATCH] arm64: dts: qcom: add initial Nokia 3.2 (deadpool) support
+Date: Sun, 27 Dec 2026 11:50:00 +0530
+Subject: [PATCH] arm64: dts: qcom: add Nokia 3.2 (deadpool) bring-up support
 
-Add initial bring-up Device Tree for HMD Global Nokia 3.2 (deadpool /
-DPL_sprout, Wingtech T89626EA3, SDM429 + PM8953 + PMI632) using
-simple-framebuffer, FocalTech FT5406-compatible touch (gpio65/64),
-verified GPIO keys (gpio90/91 + pm8953_resin), SD card detect (gpio67),
-and Nokia 3.2 reserved-memory regions.
+Add bring-up Device Tree for HMD Global Nokia 3.2 (deadpool / DPL_sprout,
+Wingtech T89626EA3, SDM429 + PM8953 + PMI632):
+- Remove phantom cpu0..cpu3 nodes and map cluster0 to cpu4..cpu7
+- Keep simple-framebuffer (720x1520 at 0x90001000) for safe display
+- FocalTech FT5446-compatible touch (blsp1_i2c3 @ 0x38, gpio65/64)
+- Kionix KXTJ21009/KXTJ3 accelerometer (blsp1_i2c4 @ 0x0e, gpio42)
+- Sensortek STK3310 ambient light/prox sensor (blsp1_i2c4 @ 0x47, gpio43)
+- Enable Adreno 504 GPU (&gpu)
+- Match wcnss_iris to qcom,wcn3660b (2.4 + 5 GHz, CNSS-PR-4-0-3)
+- Set mpss_mem to verified 0x86800000 + 0x5500000
+- Expose all three PMI632 LPG channels (white:status-1/2/3)
+- Verified GPIO keys (gpio90/91 + pm8953_resin) and SD CD (gpio67)
 
 Signed-off-by: Cheip OS Porter <noreply@cheipstudio.org>
 ---
  arch/arm64/boot/dts/qcom/Makefile                  |   1 +
- arch/arm64/boot/dts/qcom/sdm429-nokia-deadpool.dts | 380 +
- 2 files changed, 381 insertions(+)
+ arch/arm64/boot/dts/qcom/sdm429-nokia-deadpool.dts | 506 +
+ 2 files changed, 507 insertions(+)
  create mode 100644 arch/arm64/boot/dts/qcom/sdm429-nokia-deadpool.dts
 
 diff --git a/arch/arm64/boot/dts/qcom/Makefile b/arch/arm64/boot/dts/qcom/Makefile
@@ -30,11 +37,12 @@ new file mode 100644
 index 000000000000..111111111111
 --- /dev/null
 +++ b/arch/arm64/boot/dts/qcom/sdm429-nokia-deadpool.dts
-@@ -0,0 +1,380 @@
+@@ -0,0 +1,506 @@
 +// SPDX-License-Identifier: BSD-3-Clause
 +/*
-+ * Initial bring-up Device Tree for HMD Global Nokia 3.2 (deadpool / DPL_sprout).
-+ * Derived from Nokia 3.2 live DT dump and sibling sdm439-nokia-panther.dts.
++ * Bring-up Device Tree for HMD Global Nokia 3.2 (deadpool / DPL_sprout).
++ * Derived from Nokia 3.2 live DT dump, HMD stock kernel source, sibling
++ * sdm439-nokia-panther.dts, and validated SDM429 sdm429-samsung-gtowifi.dts.
 + *
 + * Verified from live Nokia 3.2 (T89626EA3, 3 GB RAM, active slot _b):
 + *   qcom,msm-id   = <0x162 0>        (QCOM_ID_SDM429)
@@ -42,8 +50,13 @@ index 000000000000..111111111111
 + *   qcom,pmic-id  = <0x10016 0x25 0 0>
 + *   panel         = qcom,mdss_dsi_st7703_720p_ski_video (720x1520, rst gpio60, te gpio24)
 + *   touchscreen   = focaltech@38 on i2c@78b7000 (blsp1_i2c3, irq gpio65, rst gpio64)
++ *   sensors       = kxtj21009 @ 0x0e (irq gpio42), stk3310 @ 0x47 (irq gpio43) on blsp1_i2c4
 + *   keys          = assist gpio90, volup gpio91, voldown pm8953_resin, pwr pm8953_pwrkey
 + *   sdhc2 cd      = gpio67
++ *   wcnss         = CNSS-PR-4-0-3 (2.4 + 5 GHz, wcn3660b)
++ *   reserved-mem  = other_ext 0x84a00000+0x1e00000, modem 0x86800000+0x5500000,
++ *                   adsp_fw 0x8bd00000+0x1100000, wcnss_fw 0x8ce00000+0x700000,
++ *                   splash 0x90000000+0x1400000
 + */
 +/dts-v1/;
 +
@@ -54,6 +67,15 @@ index 000000000000..111111111111
 +#include "pm8953.dtsi"
 +#include "pmi632.dtsi"
 +
++/*
++ * SDM429 has only the four Cortex-A53 cores at 0x100..0x103 (cpu4..cpu7).
++ * Removing the non-existent cpu0..cpu3 nodes matches sdm429-samsung-gtowifi.dts
++ * and lets cpuidle-psci register cleanly on the real cores.
++ */
++/delete-node/ &cpu0;
++/delete-node/ &cpu1;
++/delete-node/ &cpu2;
++/delete-node/ &cpu3;
 +/delete-node/ &qseecom_mem;
 +
 +/ {
@@ -63,6 +85,31 @@ index 000000000000..111111111111
 +
 +	qcom,msm-id = <QCOM_ID_SDM429 0>;
 +	qcom,board-id = <QCOM_BOARD_ID_QRD 3>;
++
++	cpus {
++		cpu-map {
++			/delete-node/ cluster0;
++			/delete-node/ cluster1;
++
++			cluster0 {
++				core0 {
++					cpu = <&cpu4>;
++				};
++
++				core1 {
++					cpu = <&cpu5>;
++				};
++
++				core2 {
++					cpu = <&cpu6>;
++				};
++
++				core3 {
++					cpu = <&cpu7>;
++				};
++			};
++		};
++	};
 +
 +	chosen {
 +		#address-cells = <2>;
@@ -169,11 +216,64 @@ index 000000000000..111111111111
 +	};
 +};
 +
++&blsp1_i2c4 {
++	status = "okay";
++
++	accelerometer@e {
++		compatible = "kionix,kxtj21009";
++		reg = <0x0e>;
++
++		interrupts-extended = <&tlmm 42 IRQ_TYPE_EDGE_RISING>;
++		pinctrl-0 = <&accel_int_default>;
++		pinctrl-names = "default";
++
++		/*
++		 * Stock sensor registry has the chip axis map -1,2,-3 (chip X is
++		 * inverted against device X). Cheip's ctl_rotate flips the Y row
++		 * of the matrix, so give diag(1,-1,1); the effective matrix is
++		 * then identity, the same frame as the known-good Lumia 735.
++		 */
++		mount-matrix = "1", "0", "0",
++			       "0", "-1", "0",
++			       "0", "0", "1";
++
++		/* Sensor VDD on PM8953 L17 (2.8 V), I/O on L6 (1.8 V). */
++		vdd-supply = <&pm8953_l17>;
++		vddio-supply = <&pm8953_l6>;
++	};
++
++	/* STK3X1X ambient light + proximity sensor (stock uses 0x47). */
++	light-sensor@47 {
++		compatible = "sensortek,stk3310";
++		reg = <0x47>;
++
++		interrupts-extended = <&tlmm 43 IRQ_TYPE_EDGE_FALLING>;
++		pinctrl-0 = <&prox_int_default>;
++		pinctrl-names = "default";
++	};
++};
++
++/* Adreno 504 GPU (uses a530_pfp.fw / a530_pm4.fw / a506_zap.mdt from vendor_b) */
++&gpu {
++	status = "okay";
++};
++
++/* Nokia 3.2 modem_region@0: 0x86800000 size 0x5500000 (verified from live DT) */
++&mpss_mem {
++	reg = <0x0 0x86800000 0x0 0x5500000>;
++	status = "okay";
++};
++
 +&pm8953_resin {
 +	linux,code = <KEY_VOLUMEDOWN>;
 +	status = "okay";
 +};
 +
++/*
++ * Stock t89626-pmi632.dtsi wires three LPG channels (1, 2, 3) on PMI632.
++ * Expose all three so the physical white power-button LED channel can be
++ * identified under /sys/class/leds/ during bring-up.
++ */
 +&pmi632_lpg {
 +	status = "okay";
 +
@@ -181,6 +281,21 @@ index 000000000000..111111111111
 +		reg = <1>;
 +		color = <LED_COLOR_ID_WHITE>;
 +		function = LED_FUNCTION_STATUS;
++		label = "white:status-1";
++	};
++
++	led@2 {
++		reg = <2>;
++		color = <LED_COLOR_ID_WHITE>;
++		function = LED_FUNCTION_STATUS;
++		label = "white:status-2";
++	};
++
++	led@3 {
++		reg = <3>;
++		color = <LED_COLOR_ID_WHITE>;
++		function = LED_FUNCTION_STATUS;
++		label = "white:status-3";
 +	};
 +};
 +
@@ -348,10 +463,24 @@ index 000000000000..111111111111
 +&tlmm {
 +	gpio-reserved-ranges = <85 4>; /* FP SPI */
 +
++	accel_int_default: accel-int-default-state {
++		pins = "gpio42";
++		function = "gpio";
++		drive-strength = <2>;
++		bias-disable;
++	};
++
 +	gpio_keys_default: gpio-keys-default-state {
 +		pins = "gpio90", "gpio91";
 +		function = "gpio";
 +		drive-strength = <2>;
++		bias-pull-up;
++	};
++
++	prox_int_default: prox-int-default-state {
++		pins = "gpio43";
++		function = "gpio";
++		drive-strength = <6>;
 +		bias-pull-up;
 +	};
 +
@@ -396,8 +525,12 @@ index 000000000000..111111111111
 +	status = "okay";
 +};
 +
++/*
++ * Nokia 3.2 ships CNSS-PR-4-0-3 with BandCapability=0 (2.4 + 5 GHz),
++ * matching sdm429-samsung-gtowifi.dts (qcom,wcn3660b).
++ */
 +&wcnss_iris {
-+	compatible = "qcom,wcn3620";
++	compatible = "qcom,wcn3660b";
 +	vddxo-supply = <&pm8953_l7>;
 +	vddrfa-supply = <&pm8953_l19>;
 +	vddpa-supply = <&pm8953_l9>;
