@@ -1,10 +1,13 @@
 # HMD Global Nokia 3.2 (`nokia-deadpool` / `DPL_sprout`)
 
-> **Work in progress.** Do not flash as a daily driver. As of 2026-12-26,
-> lk2nd v3 boots on slot `_a` and chainloads the Cheip OS kernel into the
+> **Work in progress.** Do not flash as a daily driver. As of 2026-12-27,
+> lk2nd v4 boots on slot `_a` and chainloads the Cheip OS kernel into the
 > Cheip OS `0.6.46` rootfs on `userdata`; the full Cheip UI boots with
-> working display and touch. Flashing the rootfs erased crDroid's user
-> data on slot `_b`; crDroid's `boot_b` and `dtbo_b` are untouched.
+> working display and touch. lk2nd v4 marks the active A/B slot successful
+> before booting Linux, so the stock bootloader no longer falls back to
+> crDroid on slot `_b` after the retry budget expires. Flashing the rootfs
+> erased crDroid's user data on slot `_b`; crDroid's `boot_b` and `dtbo_b`
+> are untouched.
 
 ## Verified hardware info (read directly from the phone & backup)
 
@@ -65,6 +68,23 @@
   fastboot with `fastboot -S 256M flash userdata nokia-deadpool.img`
   (5 sparse chunks, all OK). With slot `_a` active the phone boots the
   full Cheip OS UI. This erased crDroid's user data.
+- **A/B slot fallback fixed (lk2nd v4):** stock ABL marks slot `_a`
+  unbootable (`slot-unbootable:a: Yes`, `slot-retry-count:a: 0`) after the
+  retry budget expires because Cheip OS never marks the slot successful,
+  and then falls back to crDroid on slot `_b`. The patch
+  `devices/nokia-deadpool/lk/0001-lk2nd-mark-active-slot-successful.patch`
+  adds `partition_mark_slot_successful()` to
+  `platform/msm_shared/ab_partition_parser.c` and calls it from
+  `app/aboot/aboot.c` before `boot_linux_from_mmc()`, setting the GPT
+  success bit, priority and max retry count, clearing the unbootable bit
+  and persisting the GPT with `attributes_update()`. lk2nd v4 was built
+  locally (`lk2nd.img` 333,840 bytes, SHA256
+  `6456833c9be4ee6a1ab30a7bd6dce44c45c0b705ce47b5307d90c5a8f7da26bf`,
+  `partition_mark_slot_successful` present in `lk.sym`). Combined slot-a
+  image `nokia-deadpool-boot_a-lk2nd-v4.img` (23,431,168 bytes, SHA256
+  `8c1688b7d7cd98ad018f38c3301066ff7a169e785d4e5b93d58b7900b2c273bb`)
+  was flashed only to `boot_a`, slot `a` set active, and the full Cheip OS
+  UI booted again on slot `_a`.
 - **crDroid 13 on slot `_b`:** `boot_b` and `dtbo_b` were never modified
   and are stock/crDroid; `slot-unbootable:b` is `No`. Its `userdata` was
   erased by the Cheip rootfs flash.
@@ -89,7 +109,7 @@ fastboot set_active b
 fastboot reboot
 ```
 
-The combined slot-a image is built locally from the v3 artifacts: append
+The combined slot-a image is built locally from the v4 artifacts: append
 `lk2nd.img` padded with zeros to 524,288 bytes followed by
 `nokia-deadpool-boot.img`, flash it with `fastboot flash boot_a <image>`
 from stock fastboot, then `fastboot set_active a`. Never write it to
