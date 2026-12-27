@@ -43,6 +43,15 @@ jobs:
           git apply ../lk/cheip-sd.patch
           echo "Applied lk/cheip-sd.patch cleanly."
 
+      - name: Apply Nokia 3.2 slot-success patch
+        run: |
+          cd lk2nd
+          PATCH=../devices/nokia-deadpool/lk/0001-lk2nd-mark-active-slot-successful.patch
+          test -f "$PATCH"
+          git apply --check "$PATCH"
+          git apply "$PATCH"
+          echo "Applied $PATCH cleanly."
+
       - name: Add Nokia 3.2 (deadpool / DPL_sprout) device tree to lk2nd
         env:
           DTB_NAME: ${{ inputs.dtb_name }}

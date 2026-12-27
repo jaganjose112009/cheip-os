@@ -1,0 +1,61 @@
+﻿diff --git a/app/aboot/aboot.c b/app/aboot/aboot.c
+index b44a5c2..26c646e 100644
+--- a/app/aboot/aboot.c
++++ b/app/aboot/aboot.c
+@@ -5682,6 +5682,7 @@ retry_boot:
+ 				partition_mark_active_slot(boot_slot);
+ 				if (boot_slot == INVALID)
+ 					goto fastboot;
++				partition_mark_slot_successful(boot_slot);
+ 			}
+ 
+ 			boot_err_type = boot_linux_from_mmc();
+diff --git a/platform/msm_shared/ab_partition_parser.c b/platform/msm_shared/ab_partition_parser.c
+index fcb6477..53b4595 100644
+--- a/platform/msm_shared/ab_partition_parser.c
++++ b/platform/msm_shared/ab_partition_parser.c
+@@ -144,6 +144,32 @@ partition_activate_slot(int slot)
+ 	return;
+ }
+ 
++/*
++ * Mark the given slot as successfully booted. The stock bootloader hides
++ * or falls back to the other slot once the retry budget reaches zero, so
++ * the OS (or its first stage) must set the successful bit.
++ */
++void
++partition_mark_slot_successful(int slot)
++{
++	struct partition_entry *partition_entries =
++			partition_get_partition_entries();
++	int slt_index = boot_slot_index[slot];
++
++	partition_entries[slt_index].attribute_flag &=
++			~(PART_ATT_PRIORITY_VAL | PART_ATT_MAX_RETRY_COUNT_VAL |
++			  PART_ATT_SUCCESSFUL_VAL | PART_ATT_UNBOOTABLE_VAL);
++	partition_entries[slt_index].attribute_flag |=
++			(PART_ATT_PRIORITY_VAL | PART_ATT_MAX_RETRY_COUNT_VAL |
++			 PART_ATT_SUCCESSFUL_VAL);
++	SET_BIT(partition_entries[slt_index].attribute_flag, PART_ATT_ACTIVE_BIT);
++
++	if (!attributes_updated)
++		attributes_updated = true;
++
++	attributes_update();
++}
++
+ /*
+ 	Function scan boot partition to find SLOT_A/SLOT_B suffix.
+ 	If found than make multislot_boot flag true and
+diff --git a/platform/msm_shared/include/ab_partition_parser.h b/platform/msm_shared/include/ab_partition_parser.h
+index 9145ebf..bcba861 100644
+--- a/platform/msm_shared/include/ab_partition_parser.h
++++ b/platform/msm_shared/include/ab_partition_parser.h
+@@ -73,6 +73,7 @@ void partition_fill_slot_meta(struct ab_slot_info *slot_info);	/* Fill slot meta
+ void partition_switch_slots(int old_slot, int new_slot, boolean reset_success_bit); /* Switching slots */
+ void partition_deactivate_slot(int slot); /* Mark slot unbootable and reset other attributes*/
+ void partition_activate_slot(int slot);	 /* Mark slot bootable and set other attributes*/
++void partition_mark_slot_successful(int slot); /* Mark slot booted successfully */
+ int partition_find_boot_slot(void);		/* Find bootable partition */
+ int partition_find_active_slot(void);	/* Find current active partition*/
+ int partition_fill_partition_meta(char has_slot_pname[][MAX_GET_VAR_NAME_SIZE],
