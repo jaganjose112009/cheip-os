@@ -12,20 +12,23 @@
     "display",
     "storage",
     "touch",
-    "lk2nd-boot"
+    "lk2nd-boot",
+    "wifi",
+    "bluetooth",
+    "gpu-render",
+    "status-led"
   ],
   "missing": [
     "usb",
     "battery",
-    "wifi",
-    "gpu",
+    "display-gpu",
+    "backlight",
     "sensors",
-    "bluetooth",
     "audio",
     "modem",
     "camera",
     "deep-sleep"
   ],
   "install": "fastboot",
-  "notes": "Bring-up verified 2026-12-26. lk2nd v3 (workflow build, LK2ND_QCDTBS empty, 31 ADTBS, minimal dtbo-qrd-3.img) boots on slot _a and reports lk2nd:model HMD Global Nokia 3.2 (deadpool), lk2nd:compatible nokia,deadpool, lk2nd:panel qcom,mdss_dsi_st7703_720p_ski_video. boot_a layout: 512 KiB lk2nd.img + zero padding + Cheip boot.img at +512 KiB; dtbo_a is the minimal QRD 3 overlay. lk2nd chainloads the built Linux 7.2.8-msm89x7 kernel into the Cheip OS 0.6.46 rootfs on userdata: release nokia-deadpool.img.xz (347,853,912 B, sha256 b382c28c46fce7d0d260cc20f00a20744edd3b7d8c2d19ef440a161f77b2ec80) verified against the manifest and flashed to userdata from stock Deadpool fastboot with sparse chunks (raw image 2,114,977,792 B); the full Cheip UI boots on the 720x1520 display with working touch (Port images run 51970200720 built CONFIG_TOUCHSCREEN_EDT_FT5X06=y into boot image sha256 985177181e54e934955c96e84b1a4c5c8d533c22e450df409af31525ef21dcfb; the FocalTech FT5446 at 0x38 on blsp1_i2c3, irq gpio65, rst gpio64, probes through the mainline EDT FT5x06 driver's generic FocalTech path). Flashing the rootfs erased crDroid's user data on slot _b; boot_b and dtbo_b remain stock/crDroid. Hardware: SDM429 (qcom,msm-id 0x162 / 354, qcom,board-id QRD 3 / 0xb 3, qcom,pmic-id 0x10016 0x25 0 0), 3 GB RAM, 720x1520 ST7703 panel (rst gpio60, te gpio24; simple-framebuffer at 0x90001000), FocalTech FT5446 touch @ 0x38 on blsp1_i2c3 (irq gpio65, rst gpio64), keys gpio90/gpio91/pm8953_resin/pwrkey, SD CD gpio67. A/B partitions, page size 2048. A/B slot fallback fixed in lk2nd v4 (lk2nd.img 333840 B sha256 6456833c9be4ee6a1ab30a7bd6dce44c45c0b705ce47b5307d90c5a8f7da26bf; patch devices/nokia-deadpool/lk/0001-lk2nd-mark-active-slot-successful.patch adds partition_mark_slot_successful() and persists success/priority/retry attributes via attributes_update() before boot_linux_from_mmc; combined boot_a image nokia-deadpool-boot_a-lk2nd-v4.img sha256 8c1688b7d7cd98ad018f38c3301066ff7a169e785d4e5b93d58b7900b2c273bb): after flashing boot_a, set_active a and reboot, full Cheip UI booted on slot a. Kernel base: yarons/linux_msm89x7 gtowifi/android-7.2.8-r21 + 0001-arm64-dts-qcom-add-nokia-deadpool.patch."
+  "notes": "Verified live 2026-12-28 on Cheip OS 0.6.46 (slot _a, lk2nd v4, boot_a image nokia-deadpool-boot_a-lk2nd-v4-gpu.img sha256 e616d09492f1b5b1317f60a6ad76a665aef7747f06bc6cc9d33dc784194abac1). Working live: boot, simpledrm 720x1520 display, FocalTech FT5446 touch (blsp1_i2c3 @ 0x38), lk2nd v4 A/B slot-success persistence, read-only firmware loader (modem_b, vendor_b, persist via /usr/libexec/nokia-deadpool-firmware + /etc/local.d/*.start), Wi-Fi (wcn36xx, wcn3660b, 2.4+5 GHz, CNSS-PR-4-0-3), Bluetooth (btqcomsmd, BlueZ 5.88 hci0), Adreno 504 GPU render node (freedreno FD505 on /dev/dri/renderD128, OpenGL ES 3.1 Mesa 26.3.3), and white power-button status LED (/sys/class/leds/white:status, pmi632_lpg reg 1). Instant UI speedup applied via SLINT_BACKEND=linuxkms-software on simpledrm (drops Mesa llvmpipe overhead; shell.env auto-switches to linuxkms-femtovg once /sys/class/drm/card0-DSI-1 exists). Pending kernel rebuild: MDP5 + 12nm DSI PHY + panel-sitronix-st7703 (nokia,deadpool-st7703-ski) + PM8953 PWM backlight + CONFIG_VIDEO_HI556=m. Hardware findings: light sensor in persist/sensors/sns.reg is AMS TSL2540 (no mainline driver in linux_msm89x7); enabling blsp1_i2c4 currently bootloops and stays disabled. Cameras from vendor_b/etc/camera/camera_config.xml: rear 13 MP s5k3l6 or hi1336 (not in tree), front 5 MP hi556 (driver in tree) or gc5025h (not in tree). crDroid boot_b and dtbo_b remain untouched."
 }

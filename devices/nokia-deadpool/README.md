@@ -1,13 +1,12 @@
 # HMD Global Nokia 3.2 (`nokia-deadpool` / `DPL_sprout`)
 
-> **Work in progress.** Do not flash as a daily driver. As of 2026-12-27,
+> **Work in progress.** Do not flash as a daily driver. As of 2026-12-28,
 > lk2nd v4 boots on slot `_a` and chainloads the Cheip OS kernel into the
-> Cheip OS `0.6.46` rootfs on `userdata`; the full Cheip UI boots with
-> working display and touch. lk2nd v4 marks the active A/B slot successful
-> before booting Linux, so the stock bootloader no longer falls back to
-> crDroid on slot `_b` after the retry budget expires. Flashing the rootfs
-> erased crDroid's user data on slot `_b`; crDroid's `boot_b` and `dtbo_b`
-> are untouched.
+> Cheip OS `0.6.46` rootfs on `userdata`. Boot, display (`simpledrm`),
+> touch, Wi-Fi, Bluetooth, Adreno 504 GPU render (`FD505` on
+> `/dev/dri/renderD128`), and the white power-button status LED are verified
+> live. Flashing the rootfs erased crDroid's user data on slot `_b`;
+> crDroid's `boot_b` and `dtbo_b` are untouched.
 
 ## Verified hardware info (read directly from the phone & backup)
 
@@ -20,74 +19,87 @@
 | `qcom,board-id` (active `DTBO[23]`) | `<0xb 3>` (`QCOM_BOARD_ID_QRD 3`) |
 | `qcom,pmic-id` | `<0x10016 0x25 0 0>` |
 | Screen | 720x1520, 6.26" IPS LCD (`qcom,mdss_dsi_st7703_720p_ski_video`) |
+| Touch | FocalTech FT5446 (`blsp1_i2c3` @ `0x38`, irq `gpio65`, rst `gpio64`) |
+| Power-button LED | `white:status` (`pmi632_lpg` reg `<1>`) |
+| Wi-Fi / BT | WCNSS `CNSS-PR-4-0-3` (`qcom,wcn3660b`, 2.4 + 5 GHz) |
+| Ambient light sensor | AMS `TSL2540` (per `persist/sensors/sns.reg`; no driver in tree) |
+| Rear camera (13 MP) | `s5k3l6` or `hi1336` (per `vendor_b/etc/camera/camera_config.xml`; not in tree) |
+| Front camera (5 MP) | `hi556` (driver in tree) or `gc5025h` (not in tree) |
 | Console / bootdevice | `ttyMSM0,115200` (`0x78B0000`), `7824900.sdhci` |
 | Partition layout | A/B, page size `2048`, stock Android boot header v1 |
 
-## Verified bring-up (2026-12-26)
+## Verified live status (2026-12-28)
 
-- **lk2nd v3** built by `.github/workflows/build-lk2nd-deadpool.yml`
-  (`LK2ND_QCDTBS=""`, 31 `ADTBS`, `lk2nd.img` 333,840 bytes) answers
-  `getvar product` with `lk2nd-msm8952`, `lk2nd:version` with
-  `23.1-next-de1b35f4-20261218-dirty`, `lk2nd:model` with
-  `HMD Global Nokia 3.2 (deadpool)`, `lk2nd:compatible` with
-  `nokia,deadpool` and `lk2nd:panel` with
-  `qcom,mdss_dsi_st7703_720p_ski_video`.
-- A RAM boot of the stock `SDM429 MTP` DTB with a diagnostic `/lk2nd` node
-  added produced the lk2nd log:
-  `Active Slot: (_b)`, `Detected device: HMD Global Nokia 3.2 (deadpool)
-  (compatible: nokia,deadpool)`, `MDP continuous splash detected: pipe RGB_0,
-  base: 0x90001000, stride: 2160, src: 720x1520`, and a virtual `lk2nd`
-  partition of `512 KiB` split from `boot`.
-- **Persistent slot `_a` boot:** `boot_a` holds a combined image: the first
-  512 KiB are `lk2nd.img` (v3) followed by zero padding to 512 KiB, then
-  `nokia-deadpool-boot.img` at `boot_a + 512 KiB`. `dtbo_a` holds the minimal
-  QRD 3 overlay (`qcom,board-id = <0xb 3>`, empty `__fixups__`). With slot
-  `_a` active, the stock bootloader starts lk2nd, lk2nd reads the boot image
-  from its virtual `boot` partition and boots the mainline kernel.
-- **Cheip kernel:** the `Port images` runs `51914136079` and `51970200720`
-  (release `ports`, version `0.6.46`) built `nokia-deadpool-boot.img` with
-  Linux `7.2.8-msm89x7` (gzip kernel + appended 53,996-byte DTB,
-  `sdm429-nokia-deadpool.dts`). It first booted to the postmarketOS
-  initramfs debug shell on the 720x1520 display, and now boots the full
-  Cheip UI from the rootfs below.
-- **Touch:** HMD's Nokia 3.2 kernel source identifies the controller as a
-  FocalTech FT5446 (`T89626_DJ0x67_FT5446Q03_720x1520` firmware). The
-  first build left `CONFIG_TOUCHSCREEN_EDT_FT5X06=m`, and no touch module
-  was present in the initramfs, so no driver loaded. Run `51970200720`
-  rebuilt the kernel with `CONFIG_TOUCHSCREEN_EDT_FT5X06=y`
-  (`nokia-deadpool-boot.img` SHA256
-  `985177181e54e934955c96e84b1a4c5c8d533c22e450df409af31525ef21dcfb`);
-  the driver probes the controller at `0x38` on `blsp1_i2c3` through its
-  generic FocalTech path, and tapping/dragging on the debug shell and
-  on-screen keyboard now works.
-- **Cheip OS rootfs:** release `ports` `0.6.46`, `nokia-deadpool.img.xz`
-  (347,853,912 bytes, SHA256
-  `b382c28c46fce7d0d260cc20f00a20744edd3b7d8c2d19ef440a161f77b2ec80`,
-  decompressed raw image 2,114,977,792 bytes) was verified against the
-  release manifest chunks and flashed to `userdata` from stock `Deadpool`
-  fastboot with `fastboot -S 256M flash userdata nokia-deadpool.img`
-  (5 sparse chunks, all OK). With slot `_a` active the phone boots the
-  full Cheip OS UI. This erased crDroid's user data.
-- **A/B slot fallback fixed (lk2nd v4):** stock ABL marks slot `_a`
-  unbootable (`slot-unbootable:a: Yes`, `slot-retry-count:a: 0`) after the
-  retry budget expires because Cheip OS never marks the slot successful,
-  and then falls back to crDroid on slot `_b`. The patch
+- **lk2nd v4 & A/B slot persistence:**
   `devices/nokia-deadpool/lk/0001-lk2nd-mark-active-slot-successful.patch`
-  adds `partition_mark_slot_successful()` to
-  `platform/msm_shared/ab_partition_parser.c` and calls it from
-  `app/aboot/aboot.c` before `boot_linux_from_mmc()`, setting the GPT
-  success bit, priority and max retry count, clearing the unbootable bit
-  and persisting the GPT with `attributes_update()`. lk2nd v4 was built
-  locally (`lk2nd.img` 333,840 bytes, SHA256
-  `6456833c9be4ee6a1ab30a7bd6dce44c45c0b705ce47b5307d90c5a8f7da26bf`,
-  `partition_mark_slot_successful` present in `lk.sym`). Combined slot-a
-  image `nokia-deadpool-boot_a-lk2nd-v4.img` (23,431,168 bytes, SHA256
-  `8c1688b7d7cd98ad018f38c3301066ff7a169e785d4e5b93d58b7900b2c273bb`)
-  was flashed only to `boot_a`, slot `a` set active, and the full Cheip OS
-  UI booted again on slot `_a`.
-- **crDroid 13 on slot `_b`:** `boot_b` and `dtbo_b` were never modified
-  and are stock/crDroid; `slot-unbootable:b` is `No`. Its `userdata` was
-  erased by the Cheip rootfs flash.
+  calls `partition_mark_slot_successful()` before `boot_linux_from_mmc()`,
+  keeping `slot-retry-count:a: 7` and `slot-unbootable:a: No`.
+- **Current flashed `boot_a`:**
+  `nokia-deadpool-boot_a-lk2nd-v4-gpu.img` (23,431,168 B, SHA256
+  `e616d09492f1b5b1317f60a6ad76a665aef7747f06bc6cc9d33dc784194abac1`),
+  combining `lk2nd v4` (padded to 512 KiB) + Linux `7.2.8-msm89x7`
+  (`CONFIG_TOUCHSCREEN_EDT_FT5X06=y`) with `gpu@1c00000` enabled
+  (`blsp1_i2c4` kept disabled).
+- **Read-only stock firmware loader:**
+  `/usr/libexec/nokia-deadpool-firmware` (run at boot via OpenRC and
+  `/etc/local.d/nokia-deadpool-firmware.start`) mounts `modem_b` (vfat),
+  `vendor_b` (ext4, `ro,noload`), and `persist` (ext4, `ro,noload`)
+  strictly read-only into `/run/nokia-deadpool-firmware/target`, sets
+  `firmware_class.path`, starts `a204000.remoteproc` (`wcnss.mdt`), and
+  loads `wcn36xx`, `btqcomsmd`, and `msm` (`separate_gpu_kms=1`).
+- **Wi-Fi:** `wlan0` auto-starts on boot and connects (verified on 2.4/5 GHz).
+- **Bluetooth:** `hci0` powered on under BlueZ 5.88 (`btqcomsmd`).
+- **Adreno 504 GPU:** up on `/dev/dri/card1` + `/dev/dri/renderD128`
+  (`freedreno FD505`, OpenGL ES 3.1 Mesa 26.3.3).
+  > While `card0` is still `simpledrm`, `/etc/modprobe.d/nokia-deadpool-gpu.conf`
+  > passes `options msm separate_gpu_kms=1` and `blacklist msm` so `msm` loads
+  > once after firmware is mounted. Remove that override when moving to the
+  > MDP5+ST7703 kernel below so `msm` owns both display and GPU on `card0`.
+- **UI speed on `simpledrm`:** `cheip-shell` in this rootfs does not include
+  `skia-opengl`, so falling back to FemtoVG on `card0` (`simpledrm`) runs
+  169 MB Mesa `llvmpipe`. Switching `/var/lib/cheip/shell.env` to
+  `SLINT_BACKEND=linuxkms-software` cut RAM usage from `250 MB` to `168 MB`
+  and removed software-GL lag. `pkg/shell.env` automatically selects
+  `linuxkms-femtovg` once `/dev/dri/renderD128` and
+  `/sys/class/drm/card0-DSI-1` are both present.
+- **Power-button white LED:** `/usr/libexec/nokia-deadpool-led` drives
+  `/sys/class/leds/white:status` (`pmi632_lpg` reg `<1>`) and pulses 3x at
+  boot via `/etc/local.d/nokia-deadpool-led.start`.
+- **Touch:** FocalTech FT5446 probes cleanly through built-in
+  `CONFIG_TOUCHSCREEN_EDT_FT5X06=y`.
+- **crDroid on slot `_b`:** `boot_b` and `dtbo_b` were never modified.
+
+## Known issues & findings
+
+- **Enabling `blsp1_i2c4` (`0x78b8000`) bootloops** (tested in both
+  `bringup` and `sensors-dtb` builds). It stays disabled in
+  `0001-arm64-dts-qcom-add-nokia-deadpool.patch` until its ownership /
+  pinctrl / regulator dependency is diagnosed.
+- **Never `modprobe -r msm` live:** unloading `msm` after GPU bind
+  segfaults in `adreno_remove+0x18/0x70`.
+- **Ambient light sensor:** `persist/sensors/sns.reg` identifies `TSL2540`
+  (AMS), which has no driver in `linux_msm89x7/drivers/iio/light/`.
+- **Cameras:** `vendor_b/etc/camera/camera_config.xml` lists `s5k3l6` /
+  `hi1336` (rear) and `hi556` / `gc5025h` (front). Only `hi556` has a
+  driver in `linux_msm89x7` (`CONFIG_VIDEO_HI556=m`); `libcamera` is not
+  yet installed in the rootfs.
+- **`fastboot getvar all`** in lk2nd fastboot wedged the USB link on
+  Windows; query individual variables instead.
+
+## Pending kernel rebuild (MDP5 + ST7703 + backlight + `hi556`)
+
+Prepared locally for the next `Port images` workflow build:
+- `kernel/0001-arm64-dts-qcom-add-nokia-deadpool.patch`: adds `&mdss`,
+  `&mdss_dsi0`, `&mdss_dsi0_out`, `&mdss_dsi0_phy`, `panel@0`
+  (`nokia,deadpool-st7703-ski`), `backlight` (`pwm-backlight` on
+  `pm8953_pwm` + `pm8953_gpios 8` `DTEST2` + `pm8953_l5`), `&gpu`,
+  `&wcnss_iris`, `&mpss_mem`, and `&pmi632_lpg led@1` (keeps `blsp1_i2c4`
+  disabled).
+- `kernel/0002-drm-panel-st7703-add-nokia-deadpool-ski.patch`: adds
+  `nokia,deadpool-st7703-ski` to upstream `panel-sitronix-st7703.c` with
+  the 23 init commands dumped verbatim from the Nokia 3.2 panel.
+- `kernel/config-additions`: enables `CONFIG_DRM_PANEL_SITRONIX_ST7703=y`
+  and `CONFIG_VIDEO_HI556=m`.
 
 ## Slot layout and switching
 
@@ -99,44 +111,38 @@ adb reboot bootloader
 fastboot getvar product          # "Deadpool" = stock bootloader
 fastboot getvar current-slot
 
-# Boot Cheip OS from slot _a (stored, not needed for every test)
+# Boot Cheip OS from slot _a
 fastboot set_active a
 fastboot reboot                 # lk2nd -> Cheip kernel -> Cheip UI
 
-# Back to crDroid 13 on slot _b
+# Back to crDroid on slot _b
 # With slot _a active: hold Volume Down + Power at power-on -> stock fastboot
 fastboot set_active b
 fastboot reboot
 ```
 
-The combined slot-a image is built locally from the v4 artifacts: append
-`lk2nd.img` padded with zeros to 524,288 bytes followed by
-`nokia-deadpool-boot.img`, flash it with `fastboot flash boot_a <image>`
-from stock fastboot, then `fastboot set_active a`. Never write it to
-`boot_b`.
-
-Known quirk: `fastboot getvar all` in lk2nd fastboot wedged the USB link on
-Windows; query individual variables instead.
+Combined `boot_a` layout: `lk2nd.img` (v4) zero-padded to 524,288 bytes,
+followed by `nokia-deadpool-boot.img`. Flash only to `boot_a` (never
+`boot_b`), then `fastboot set_active a`.
 
 ## Reference trees
 
 - Kernel base: `yarons/linux_msm89x7` (`gtowifi/android-7.2.8-r21`), same
   SDM429 7.2.8 base used by `devices/samsung-gtowifi`.
-- Closest Nokia sibling DTS in that kernel:
-  `arch/arm64/boot/dts/qcom/sdm439-nokia-panther.dts` (Nokia 4.2, same
-  PM8953 + PMI632 pair and 720x1520 size).
-- Panel driver already in tree:
-  `drivers/gpu/drm/panel/panel-sitronix-st7703.c`.
+- Closest Nokia sibling DTS:
+  `arch/arm64/boot/dts/qcom/sdm439-nokia-panther.dts` (Nokia 4.2).
+- Panel driver: `drivers/gpu/drm/panel/panel-sitronix-st7703.c`.
 - Stock kernel source: `HMD-OSS-Archive/android_kernel_nokia_3.2`
-  (`hmd/Nokia_3.2`) identifies the touch controller as FocalTech FT5446
-  and has the stock `focaltech,fts` DT node.
-- Board DTS: `kernel/0001-arm64-dts-qcom-add-nokia-deadpool.patch`
-  (`sdm429-nokia-deadpool.dts`).
+  (`hmd/Nokia_3.2`).
 
 ## Remaining work
 
-1. Verify the display path through the mainline ST7703/MDP5 drivers (the
-   UI is visible on the simple-framebuffer path; backlight, rotation and
-   GPU rendering untested).
-2. Bring up and test USB gadget/host, charging and battery, Wi-Fi,
-   Bluetooth, audio, modem, sensors, camera, keys, SD card and suspend.
+1. Rebuild `linux-nokia-deadpool` with MDP5 + ST7703 + PWM backlight +
+   `CONFIG_VIDEO_HI556=m`, remove `separate_gpu_kms=1` / `blacklist msm`,
+   and verify 60 fps `FD505` rendering on `card0-DSI-1` + backlight slider.
+2. Diagnose why `blsp1_i2c4` bootloops and add a `TSL2540` driver or
+   alternative for auto-brightness; wire accelerometer for auto-rotate.
+3. Add `&camss` / `&cci` / `&cci_i2c1` DT node for front camera `hi556`
+   and install `libcamera`.
+4. Bring up audio, modem, battery/charging, USB gadget/host, SD card, and
+   suspend.

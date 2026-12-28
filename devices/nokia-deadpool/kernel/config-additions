@@ -8,7 +8,7 @@ CONFIG_QCOM_SPMI_ADC_TM5=y
 # Display and GPU: SDM429 uses the 12nm DSI PHY.
 # Nokia 3.2 panel string: qcom,mdss_dsi_st7703_720p_ski_video
 CONFIG_DRM_MSM_DSI_12NM_PHY=y
-CONFIG_DRM_PANEL_SITRONIX_ST7703=m
+CONFIG_DRM_PANEL_SITRONIX_ST7703=y
 # Use MDP5, not DPU (verified on SDM429 in samsung-gtowifi: DPU gets no vblank IRQ).
 # CONFIG_DRM_MSM_DPU is not set
 
@@ -40,3 +40,6 @@ CONFIG_QCOM_RPM_MASTER_STATS=y
 
 # Avoid unrelated panel driver build break on Linux 7.2
 # CONFIG_DRM_PANEL_HUAWEI_AGASSI is not set
+
+# Front camera sensor found in Nokia 3.2 vendor_b/etc/camera/camera_config.xml
+CONFIG_VIDEO_HI556=m

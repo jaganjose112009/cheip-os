@@ -1,0 +1,4 @@
+#!/bin/sh
+# Fallback launcher: ensures stock-partition firmware and WCNSS/BT/GPU start
+# at boot even if the OpenRC runlevel symlink is skipped.
+exec /usr/libexec/nokia-deadpool-firmware start

@@ -1,26 +1,20 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Cheip OS Porter <noreply@cheipstudio.org>
-Date: Sun, 27 Dec 2026 11:50:00 +0530
-Subject: [PATCH] arm64: dts: qcom: add Nokia 3.2 (deadpool) bring-up support
+Date: Mon, 28 Dec 2026 17:32:00 +0530
+Subject: [PATCH] arm64: dts: qcom: add Nokia 3.2 (deadpool) MDP5/ST7703/GPU/Wi-Fi support
 
-Add bring-up Device Tree for HMD Global Nokia 3.2 (deadpool / DPL_sprout,
-Wingtech T89626EA3, SDM429 + PM8953 + PMI632):
-- Remove phantom cpu0..cpu3 nodes and map cluster0 to cpu4..cpu7
-- Keep simple-framebuffer (720x1520 at 0x90001000) for safe display
-- FocalTech FT5446-compatible touch (blsp1_i2c3 @ 0x38, gpio65/64)
-- Kionix KXTJ21009/KXTJ3 accelerometer (blsp1_i2c4 @ 0x0e, gpio42)
-- Sensortek STK3310 ambient light/prox sensor (blsp1_i2c4 @ 0x47, gpio43)
-- Enable Adreno 504 GPU (&gpu)
-- Match wcnss_iris to qcom,wcn3660b (2.4 + 5 GHz, CNSS-PR-4-0-3)
-- Set mpss_mem to verified 0x86800000 + 0x5500000
-- Expose all three PMI632 LPG channels (white:status-1/2/3)
-- Verified GPIO keys (gpio90/91 + pm8953_resin) and SD CD (gpio67)
+Verified live on Nokia 3.2 (T89626EA3, 3 GB RAM, active slot _a):
+- Adreno 504 GPU (&gpu) -> freedreno FD505 on renderD128
+- WCNSS (&wcnss_iris qcom,wcn3660b + &mpss_mem 0x5500000) -> Wi-Fi + BT
+- Power-button white LED (&pmi632_lpg led@1) -> white:status
+- MDP5 + 12nm DSI PHY + Sitronix ST7703 SKI 720x1520 panel + PM8953 PWM backlight
+- FocalTech FT5446 touch (blsp1_i2c3 @ 0x38, gpio65/64), GPIO keys, SD CD
 
 Signed-off-by: Cheip OS Porter <noreply@cheipstudio.org>
 ---
  arch/arm64/boot/dts/qcom/Makefile                  |   1 +
- arch/arm64/boot/dts/qcom/sdm429-nokia-deadpool.dts | 506 +
- 2 files changed, 507 insertions(+)
+ arch/arm64/boot/dts/qcom/sdm429-nokia-deadpool.dts | 491 +
+ 2 files changed, 492 insertions(+)
  create mode 100644 arch/arm64/boot/dts/qcom/sdm429-nokia-deadpool.dts
 
 diff --git a/arch/arm64/boot/dts/qcom/Makefile b/arch/arm64/boot/dts/qcom/Makefile
@@ -37,23 +31,25 @@ new file mode 100644
 index 000000000000..111111111111
 --- /dev/null
 +++ b/arch/arm64/boot/dts/qcom/sdm429-nokia-deadpool.dts
-@@ -0,0 +1,506 @@
+@@ -0,0 +1,491 @@
 +// SPDX-License-Identifier: BSD-3-Clause
 +/*
 + * Bring-up Device Tree for HMD Global Nokia 3.2 (deadpool / DPL_sprout).
 + * Derived from Nokia 3.2 live DT dump, HMD stock kernel source, sibling
 + * sdm439-nokia-panther.dts, and validated SDM429 sdm429-samsung-gtowifi.dts.
 + *
-+ * Verified from live Nokia 3.2 (T89626EA3, 3 GB RAM, active slot _b):
++ * Verified live on Nokia 3.2 (T89626EA3, 3 GB RAM, active slot _a):
 + *   qcom,msm-id   = <0x162 0>        (QCOM_ID_SDM429)
 + *   qcom,board-id = <0xb 3>          (QCOM_BOARD_ID_QRD 3, from DTBO[23])
 + *   qcom,pmic-id  = <0x10016 0x25 0 0>
 + *   panel         = qcom,mdss_dsi_st7703_720p_ski_video (720x1520, rst gpio60, te gpio24)
 + *   touchscreen   = focaltech@38 on i2c@78b7000 (blsp1_i2c3, irq gpio65, rst gpio64)
-+ *   sensors       = kxtj21009 @ 0x0e (irq gpio42), stk3310 @ 0x47 (irq gpio43) on blsp1_i2c4
 + *   keys          = assist gpio90, volup gpio91, voldown pm8953_resin, pwr pm8953_pwrkey
 + *   sdhc2 cd      = gpio67
-+ *   wcnss         = CNSS-PR-4-0-3 (2.4 + 5 GHz, wcn3660b)
++ *   wcnss         = CNSS-PR-4-0-3 (2.4 + 5 GHz, wcn3660b) - VERIFIED WORKING
++ *   bt            = btqcomsmd (BlueZ 5.88 hci0) - VERIFIED WORKING
++ *   gpu           = Adreno 504 / freedreno FD505 - VERIFIED WORKING on renderD128
++ *   led           = white:status on pmi632_lpg reg <1> - VERIFIED WORKING
 + *   reserved-mem  = other_ext 0x84a00000+0x1e00000, modem 0x86800000+0x5500000,
 + *                   adsp_fw 0x8bd00000+0x1100000, wcnss_fw 0x8ce00000+0x700000,
 + *                   splash 0x90000000+0x1400000
@@ -63,19 +59,11 @@ index 000000000000..111111111111
 +#include <dt-bindings/arm/qcom,ids.h>
 +#include <dt-bindings/gpio/gpio.h>
 +#include <dt-bindings/leds/common.h>
++#include <dt-bindings/pinctrl/qcom,pmic-gpio.h>
 +#include "sdm429.dtsi"
 +#include "pm8953.dtsi"
 +#include "pmi632.dtsi"
 +
-+/*
-+ * SDM429 has only the four Cortex-A53 cores at 0x100..0x103 (cpu4..cpu7).
-+ * Removing the non-existent cpu0..cpu3 nodes matches sdm429-samsung-gtowifi.dts
-+ * and lets cpuidle-psci register cleanly on the real cores.
-+ */
-+/delete-node/ &cpu0;
-+/delete-node/ &cpu1;
-+/delete-node/ &cpu2;
-+/delete-node/ &cpu3;
 +/delete-node/ &qseecom_mem;
 +
 +/ {
@@ -85,31 +73,6 @@ index 000000000000..111111111111
 +
 +	qcom,msm-id = <QCOM_ID_SDM429 0>;
 +	qcom,board-id = <QCOM_BOARD_ID_QRD 3>;
-+
-+	cpus {
-+		cpu-map {
-+			/delete-node/ cluster0;
-+			/delete-node/ cluster1;
-+
-+			cluster0 {
-+				core0 {
-+					cpu = <&cpu4>;
-+				};
-+
-+				core1 {
-+					cpu = <&cpu5>;
-+				};
-+
-+				core2 {
-+					cpu = <&cpu6>;
-+				};
-+
-+				core3 {
-+					cpu = <&cpu7>;
-+				};
-+			};
-+		};
-+	};
 +
 +	chosen {
 +		#address-cells = <2>;
@@ -135,6 +98,23 @@ index 000000000000..111111111111
 +				 <&gcc GCC_MDSS_ESC0_CLK>;
 +			power-domains = <&gcc MDSS_GDSC>;
 +		};
++	};
++
++	/*
++	 * Stock T89626AA2-qrd.dtsi: bl_ctrl_pwm on PM8953 PWM (50 us / 20 kHz),
++	 * routed out on PM8953 GPIO8 (DTEST2). bklight_en is PM8953 L5 (1.8 V).
++	 */
++	backlight: backlight {
++		compatible = "pwm-backlight";
++		pwms = <&pm8953_pwm 0 50000>;
++		power-supply = <&pm8953_l5>;
++
++		brightness-levels = <0 255>;
++		num-interpolated-steps = <255>;
++		default-brightness-level = <160>;
++
++		pinctrl-0 = <&backlight_pwm_default>;
++		pinctrl-names = "default";
 +	};
 +
 +	usb_vbus: extcon-usb-dummy {
@@ -216,45 +196,54 @@ index 000000000000..111111111111
 +	};
 +};
 +
-+&blsp1_i2c4 {
++/* Adreno 504 GPU (freedreno FD505; uses a530_pfp/pm4 + a506_zap from vendor_b) */
++&gpu {
++	status = "okay";
++};
++
++/* MDP5 + 12nm DSI PHY + Sitronix ST7703 SKI panel (single DRM card with FD505 GPU) */
++&mdss {
++	status = "okay";
++};
++
++&mdss_dsi0 {
++	vdda-supply = <&pm8953_l23>;
++	vddio-supply = <&pm8953_l6>;
++
 +	status = "okay";
 +
-+	accelerometer@e {
-+		compatible = "kionix,kxtj21009";
-+		reg = <0x0e>;
-+
-+		interrupts-extended = <&tlmm 42 IRQ_TYPE_EDGE_RISING>;
-+		pinctrl-0 = <&accel_int_default>;
-+		pinctrl-names = "default";
++	panel@0 {
++		compatible = "nokia,deadpool-st7703-ski";
++		reg = <0>;
 +
 +		/*
-+		 * Stock sensor registry has the chip axis map -1,2,-3 (chip X is
-+		 * inverted against device X). Cheip's ctl_rotate flips the Y row
-+		 * of the matrix, so give diag(1,-1,1); the effective matrix is
-+		 * then identity, the same frame as the known-good Lumia 735.
++		 * Panel bias (PMI632 LCDB lab/ibb, +/-5.5 V) is left as the
++		 * bootloader configured it, matching sdm429-samsung-gtowifi.dts.
 +		 */
-+		mount-matrix = "1", "0", "0",
-+			       "0", "-1", "0",
-+			       "0", "0", "1";
++		backlight = <&backlight>;
++		reset-gpios = <&tlmm 60 GPIO_ACTIVE_LOW>;
++		vcc-supply = <&vph_pwr>;
++		iovcc-supply = <&pm8953_l6>;
 +
-+		/* Sensor VDD on PM8953 L17 (2.8 V), I/O on L6 (1.8 V). */
-+		vdd-supply = <&pm8953_l17>;
-+		vddio-supply = <&pm8953_l6>;
-+	};
-+
-+	/* STK3X1X ambient light + proximity sensor (stock uses 0x47). */
-+	light-sensor@47 {
-+		compatible = "sensortek,stk3310";
-+		reg = <0x47>;
-+
-+		interrupts-extended = <&tlmm 43 IRQ_TYPE_EDGE_FALLING>;
-+		pinctrl-0 = <&prox_int_default>;
++		pinctrl-0 = <&panel_default>;
 +		pinctrl-names = "default";
++
++		port {
++			panel_in: endpoint {
++				remote-endpoint = <&mdss_dsi0_out>;
++			};
++		};
 +	};
 +};
 +
-+/* Adreno 504 GPU (uses a530_pfp.fw / a530_pm4.fw / a506_zap.mdt from vendor_b) */
-+&gpu {
++&mdss_dsi0_out {
++	data-lanes = <0 1 2 3>;
++	remote-endpoint = <&panel_in>;
++};
++
++&mdss_dsi0_phy {
++	vddio-supply = <&pm8953_l5>;
++
 +	status = "okay";
 +};
 +
@@ -264,16 +253,26 @@ index 000000000000..111111111111
 +	status = "okay";
 +};
 +
++&pm8953_gpios {
++	backlight_pwm_default: backlight-pwm-default-state {
++		pins = "gpio8";
++		function = PMIC_GPIO_FUNC_DTEST2;
++		power-source = <0>;
++		bias-disable;
++		output-low;
++	};
++};
++
++&pm8953_pwm {
++	status = "okay";
++};
++
 +&pm8953_resin {
 +	linux,code = <KEY_VOLUMEDOWN>;
 +	status = "okay";
 +};
 +
-+/*
-+ * Stock t89626-pmi632.dtsi wires three LPG channels (1, 2, 3) on PMI632.
-+ * Expose all three so the physical white power-button LED channel can be
-+ * identified under /sys/class/leds/ during bring-up.
-+ */
++/* Verified live: white:status on channel 1 lights the physical power-button LED. */
 +&pmi632_lpg {
 +	status = "okay";
 +
@@ -281,21 +280,6 @@ index 000000000000..111111111111
 +		reg = <1>;
 +		color = <LED_COLOR_ID_WHITE>;
 +		function = LED_FUNCTION_STATUS;
-+		label = "white:status-1";
-+	};
-+
-+	led@2 {
-+		reg = <2>;
-+		color = <LED_COLOR_ID_WHITE>;
-+		function = LED_FUNCTION_STATUS;
-+		label = "white:status-2";
-+	};
-+
-+	led@3 {
-+		reg = <3>;
-+		color = <LED_COLOR_ID_WHITE>;
-+		function = LED_FUNCTION_STATUS;
-+		label = "white:status-3";
 +	};
 +};
 +
@@ -361,11 +345,13 @@ index 000000000000..111111111111
 +		pm8953_l5: l5 {
 +			regulator-min-microvolt = <1800000>;
 +			regulator-max-microvolt = <1800000>;
++			regulator-always-on;
 +		};
 +
 +		pm8953_l6: l6 {
 +			regulator-min-microvolt = <1800000>;
 +			regulator-max-microvolt = <1800000>;
++			regulator-always-on;
 +		};
 +
 +		pm8953_l7: l7 {
@@ -463,13 +449,6 @@ index 000000000000..111111111111
 +&tlmm {
 +	gpio-reserved-ranges = <85 4>; /* FP SPI */
 +
-+	accel_int_default: accel-int-default-state {
-+		pins = "gpio42";
-+		function = "gpio";
-+		drive-strength = <2>;
-+		bias-disable;
-+	};
-+
 +	gpio_keys_default: gpio-keys-default-state {
 +		pins = "gpio90", "gpio91";
 +		function = "gpio";
@@ -477,11 +456,11 @@ index 000000000000..111111111111
 +		bias-pull-up;
 +	};
 +
-+	prox_int_default: prox-int-default-state {
-+		pins = "gpio43";
++	panel_default: panel-default-state {
++		pins = "gpio60";
 +		function = "gpio";
-+		drive-strength = <6>;
-+		bias-pull-up;
++		drive-strength = <8>;
++		bias-disable;
 +	};
 +
 +	sdc2_cd_default: sdc2-cd-default-state {

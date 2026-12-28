@@ -6,7 +6,7 @@
 _flavor="nokia-deadpool"
 pkgname=linux-$_flavor
 pkgver=7.2.8
-pkgrel=0
+pkgrel=1
 _commit="bfc65082a3642a2f1448e942e573fea4f51518d9"
 pkgdesc="Mainline kernel for the HMD Global Nokia 3.2 (deadpool)"
 arch="aarch64"
@@ -38,6 +38,7 @@ makedepends="
 source="
 	https://github.com/yarons/linux_msm89x7/archive/$_commit.tar.gz
 	0001-arm64-dts-qcom-add-nokia-deadpool.patch
+	0002-drm-panel-st7703-add-nokia-deadpool-ski.patch
 	config-$_flavor.$arch
 	config-additions
 "

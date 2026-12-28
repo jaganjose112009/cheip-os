@@ -1,0 +1,3 @@
+#!/bin/sh
+# Pulse the power-button white status LED 3x once boot completes.
+exec /usr/libexec/nokia-deadpool-led start

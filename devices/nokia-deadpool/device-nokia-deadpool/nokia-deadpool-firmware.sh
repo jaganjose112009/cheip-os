@@ -99,12 +99,13 @@ start_subsystems() {
 	for r in /sys/class/remoteproc/remoteproc*; do
 		[ -e "$r/state" ] || continue
 		name=$(cat "$r/name" 2>/dev/null)
+		fw=$(cat "$r/firmware" 2>/dev/null)
 		state=$(cat "$r/state" 2>/dev/null)
-		case "$name" in
-			*pronto*|*wcnss*)
+		case "$name:$fw" in
+			*pronto*:*|*wcnss*:*|*:*wcnss*)
 				if [ "$state" = offline ]; then
 					echo start > "$r/state" 2>/dev/null ||
-						log "could not start $name"
+						log "could not start $name ($fw)"
 				fi
 				;;
 		esac

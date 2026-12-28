@@ -1,7 +1,7 @@
 # Device fixes for Cheip OS on the HMD Global Nokia 3.2 (deadpool)
 pkgname=cheip-device-nokia-deadpool
 pkgver=0.1
-pkgrel=0
+pkgrel=1
 pkgdesc="Cheip OS: Nokia 3.2 (nokia-deadpool) device fixes"
 url="https://github.com/cheipstudio-cmyk/cheip-os"
 arch="noarch"
