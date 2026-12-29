@@ -111,9 +111,9 @@ start_subsystems() {
 		esac
 	done
 
-	# Trigger GPU probe if msm deferred waiting for firmware
+	# Load unified msm driver (MDP5 + ST7703 + Adreno 504 on one DRM card)
 	if [ ! -e /dev/dri/renderD128 ]; then
-		modprobe msm 2>/dev/null || true
+		modprobe msm separate_gpu_kms=0 2>/dev/null || true
 	fi
 }
 
