@@ -1,0 +1,40 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Cheip OS Porter <noreply@cheipstudio.org>
+Date: Tue, 29 Dec 2026 19:16:00 +0530
+Subject: [PATCH] media: i2c: hi556: add Device Tree OF match support
+
+Allow the Hynix Hi-556 camera sensor driver to probe on Device Tree
+platforms (e.g. Nokia 3.2 / deadpool, SDM429) using compatible
+"hynix,hi556".
+
+Signed-off-by: Cheip OS Porter <noreply@cheipstudio.org>
+---
+diff --git a/drivers/media/i2c/hi556.c b/drivers/media/i2c/hi556.c
+--- a/drivers/media/i2c/hi556.c
++++ b/drivers/media/i2c/hi556.c
+@@ -6,6 +6,7 @@
+ #include <linux/delay.h>
+ #include <linux/gpio/consumer.h>
+ #include <linux/i2c.h>
++#include <linux/mod_devicetable.h>
+ #include <linux/module.h>
+ #include <linux/pm_runtime.h>
+ #include <linux/regulator/consumer.h>
+@@ -1438,10 +1439,17 @@ static const struct acpi_device_id hi556_acpi_ids[] = {
+ MODULE_DEVICE_TABLE(acpi, hi556_acpi_ids);
+ #endif
+ 
++static const struct of_device_id hi556_of_match[] = {
++	{ .compatible = "hynix,hi556" },
++	{ }
++};
++MODULE_DEVICE_TABLE(of, hi556_of_match);
++
+ static struct i2c_driver hi556_i2c_driver = {
+ 	.driver = {
+ 		.name = "hi556",
+ 		.acpi_match_table = ACPI_PTR(hi556_acpi_ids),
++		.of_match_table = hi556_of_match,
+ 		.pm = pm_sleep_ptr(&hi556_pm_ops),
+ 	},
+ 	.probe = hi556_probe,

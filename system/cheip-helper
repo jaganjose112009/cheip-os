@@ -1086,9 +1086,15 @@ PY
 			if [ -e /run/cheip-screen-off ]; then
 				# screen off: nothing to draw, the lowest step (it was the top)
 				g=$(echo "$fr" | head -n 1)
+				[ -w "$d/min_freq" ] && { echo "$g" > "$d/min_freq" 2>/dev/null || true; }
+				echo "$g" > "$d/max_freq" 2>/dev/null || true
+				[ -w "$d/governor" ] && { echo powersave > "$d/governor" 2>/dev/null || true; }
 			elif [ $cores = off ]; then
 				# second step from the bottom (the lowest one stutters scrolling)
 				g=$(echo "$fr" | sed -n 2p); [ -n "$g" ] || g=$(echo "$fr" | head -n 1)
+				[ -w "$d/min_freq" ] && { echo "$(echo "$fr" | head -n 1)" > "$d/min_freq" 2>/dev/null || true; }
+				echo "$g" > "$d/max_freq" 2>/dev/null || true
+				[ -w "$d/governor" ] && { echo simple_ondemand > "$d/governor" 2>/dev/null || true; }
 			else
 				g=$(echo "$fr" | tail -n 1)
 				if nokia_gpu && [ ! -e /var/lib/cheip/oc-gpu ]; then
@@ -1097,8 +1103,14 @@ PY
 					g=$(echo "$fr" | grep -v '^400000000$' | tail -n 1)
 					[ -n "$g" ] || g=$(echo "$fr" | tail -n 1)
 				fi
+				echo "$g" > "$d/max_freq" 2>/dev/null || true
+				if nokia_gpu; then
+					# Adreno 504 devfreq logs transition errors under simple_ondemand;
+					# lock to the active max step while the screen is on for smooth 60 fps.
+					[ -w "$d/governor" ] && { echo performance > "$d/governor" 2>/dev/null || true; }
+					[ -w "$d/min_freq" ] && { echo "$g" > "$d/min_freq" 2>/dev/null || true; }
+				fi
 			fi
-			echo "$g" > "$d/max_freq" 2>/dev/null || true
 		done
 		K=/sys/class/kgsl/kgsl-3d0
 		if [ -w $K/max_pwrlevel ] && [ -r $K/num_pwrlevels ]; then
