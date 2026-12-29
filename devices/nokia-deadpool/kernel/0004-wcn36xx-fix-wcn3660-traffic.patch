@@ -1,0 +1,35 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Cheip OS Porter <noreply@cheipstudio.org>
+Date: Mon, 29 Dec 2026 07:30:00 +0530
+Subject: [PATCH] wifi: wcn36xx: fix WCN3660 data traffic configuration
+
+The WCN3660B on the Nokia 3.2 (and the WCN3620 on xiaomi-rolex) associates
+and gets an IP address, but no packet reaches the gateway: the firmware
+configuration table selected for RF_IRIS_WCN3660 leaves out
+BTC_EXECUTION_MODE and starts dynamic rate adaptation at MCS 5, which the
+WCN3660 firmware does not handle. Use value 0 for
+ENABLE_DYNAMIC_RA_START_RATE and add BTC_EXECUTION_MODE = 2, as verified on
+both devices.
+
+Only wcn36xx_cfg_vals (used by RF_IRIS_WCN3660) is changed; WCN3680 keeps
+its own table.
+
+Signed-off-by: Cheip OS Porter <noreply@cheipstudio.org>
+---
+diff --git a/drivers/net/wireless/ath/wcn36xx/smd.c b/drivers/net/wireless/ath/wcn36xx/smd.c
+--- a/drivers/net/wireless/ath/wcn36xx/smd.c
++++ b/drivers/net/wireless/ath/wcn36xx/smd.c
+@@ -75,11 +75,12 @@ static struct wcn36xx_cfg_val wcn36xx_cfg_vals[] = {
+ 	WCN36XX_CFG_VAL(TX_PWR_CTRL_ENABLE, 1),
+ 	WCN36XX_CFG_VAL(ENABLE_CLOSE_LOOP, 1),
+ 	WCN36XX_CFG_VAL(ENABLE_LPWR_IMG_TRANSITION, 0),
++	WCN36XX_CFG_VAL(BTC_EXECUTION_MODE, 2),
+ 	WCN36XX_CFG_VAL(BTC_STATIC_LEN_LE_BT, 120000),
+ 	WCN36XX_CFG_VAL(BTC_STATIC_LEN_LE_WLAN, 30000),
+ 	WCN36XX_CFG_VAL(MAX_ASSOC_LIMIT, 10),
+ 	WCN36XX_CFG_VAL(ENABLE_MCC_ADAPTIVE_SCHEDULER, 0),
+-	WCN36XX_CFG_VAL(ENABLE_DYNAMIC_RA_START_RATE, 133), /* MCS 5 */
++	WCN36XX_CFG_VAL(ENABLE_DYNAMIC_RA_START_RATE, 0),
+ 	WCN36XX_CFG_VAL(LINK_FAIL_TX_CNT, 1000),
+ };
+ 

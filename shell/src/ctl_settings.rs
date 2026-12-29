@@ -284,6 +284,23 @@ fn gpu_oc_available() -> bool {
         .any(|d| std::path::Path::new("/boot").join(d).exists())
 }
 
+/// Nokia 3.2: the 400 MHz GPU step is in the boot DTB and the helper's
+/// cpu-apply keeps the GPU capped at 320 MHz unless the flag is on
+fn gpu_oc_nokia() -> bool {
+    let nokia = std::fs::read("/proc/device-tree/compatible")
+        .map(|b| b.split(|c| *c == 0).any(|s| s == b"nokia,deadpool"))
+        .unwrap_or(false);
+    if !nokia {
+        return false;
+    }
+    std::fs::read_dir("/sys/class/devfreq").ok().map(|it| it.flatten().any(|d| {
+        let name = std::fs::read_to_string(d.path().join("name")).unwrap_or_default().to_lowercase();
+        let path = d.path().to_string_lossy().to_lowercase();
+        let gpu = name.contains("gpu") || name.contains("kgsl") || name.contains("adreno") || path.contains("gpu") || path.contains("kgsl") || path.contains("adreno");
+        gpu && std::fs::read_to_string(d.path().join("available_frequencies")).map(|s| s.split_whitespace().any(|v| v == "400000000")).unwrap_or(false)
+    })).unwrap_or(false)
+}
+
 /// Graphics overclock armed: the helper's flag (live), the pref (demo)
 fn gpu_oc_on(st: &State) -> bool {
     if st.live { std::path::Path::new("/var/lib/cheip/oc-gpu").exists() } else { pb(st, "gpu_oc", false) }
@@ -843,7 +860,11 @@ fn build(ui: &AppWindow, st: &State, page: &str) -> (String, Vec<SRow>) {
             // Lumia 735 keeps its switch off (it lived in the device tree and
             // could stop the phone from starting before any guard ran, 03/12)
             let lumia = gpu_oc_available() || !st.live;
-            v.push(off("Graphics overclock", if lumia { crate::system::dev_str("Not safe on this phone yet: it could stop it from starting") } else { crate::system::dev_str("Not available on this phone yet") }));
+            if gpu_oc_nokia() {
+                v.push(sw("x:gpuoc", "Graphics overclock", if std::path::Path::new("/var/lib/cheip/oc-gpu-crashed").exists() { crate::system::dev_str("Turned off: the phone restarted while testing it") } else { "Faster graphics, up to 400 MHz instead of 320 MHz. Warmer, more battery; turns itself off after a crash" }, gpu_oc_on(st)));
+            } else {
+                v.push(off("Graphics overclock", if lumia { crate::system::dev_str("Not safe on this phone yet: it could stop it from starting") } else { crate::system::dev_str("Not available on this phone yet") }));
+            }
             let deep = idle_states();
             v.push(if lumia {
                 off("Deep sleep", crate::system::dev_str("Not safe on this phone yet: it could stop it from starting"))
@@ -1694,8 +1715,9 @@ pub fn wire(ui: &AppWindow, st: &Shared) {
                 s.store.save();
             }
         } else if key == "x:gpuoc" {
-            // Graphics overclock: in the device tree, used from the next
-            // start, with the same crash guard as before (oc-gpu-testing)
+            // Graphics overclock: Lumia in the device tree, used from the
+            // next start; Nokia live via devfreq max_freq. Same crash guard
+            // as before (oc-gpu-testing)
             if let Some(st) = shared() {
                 let mut s = st.borrow_mut();
                 s.store.data.prefs.insert("gpu_oc".into(), if on { "1" } else { "0" }.into());
@@ -1706,7 +1728,11 @@ pub fn wire(ui: &AppWindow, st: &Shared) {
                     crate::system::flag("oc-gpu-crashed", false);
                     busy_while("x:gpuoc", move || { crate::system::helper(&["gpu-overclock", if on { "on" } else { "off" }]); });
                 }
-                toast(&ui, if on { "Graphics overclock on from the next restart" } else { "Graphics overclock off from the next restart" });
+                if gpu_oc_nokia() {
+                    toast(&ui, if on { "Graphics overclock on" } else { "Graphics overclock off" });
+                } else {
+                    toast(&ui, if on { "Graphics overclock on from the next restart" } else { "Graphics overclock off from the next restart" });
+                }
             }
         } else if key == "x:remote" {
             crate::system::flag("remote-on", on);

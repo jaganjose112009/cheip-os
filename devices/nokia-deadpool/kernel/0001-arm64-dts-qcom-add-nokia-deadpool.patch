@@ -9,12 +9,15 @@ Verified live on Nokia 3.2 (T89626EA3, 3 GB RAM, active slot _a):
 - Power-button white LED (&pmi632_lpg led@1) -> white:status
 - MDP5 + 12nm DSI PHY + Sitronix ST7703 SKI 720x1520 panel + PM8953 PWM backlight
 - FocalTech FT5446 touch (blsp1_i2c3 @ 0x38, gpio65/64), GPIO keys, SD CD
+- Drop phantom cpu0..cpu3 nodes and remap cpu-map to the real SDM429 cores
+- Cortex-A53 turbo OPPs 2.112/2.208 GHz (cpufreq boost, off by default)
+  and Adreno 504 400 MHz step (stock SVS+, capped by devfreq unless enabled)
 
 Signed-off-by: Cheip OS Porter <noreply@cheipstudio.org>
 ---
  arch/arm64/boot/dts/qcom/Makefile                  |   1 +
- arch/arm64/boot/dts/qcom/sdm429-nokia-deadpool.dts | 491 +
- 2 files changed, 492 insertions(+)
+ arch/arm64/boot/dts/qcom/sdm429-nokia-deadpool.dts | 565 +
+ 2 files changed, 566 insertions(+)
  create mode 100644 arch/arm64/boot/dts/qcom/sdm429-nokia-deadpool.dts
 
 diff --git a/arch/arm64/boot/dts/qcom/Makefile b/arch/arm64/boot/dts/qcom/Makefile
@@ -31,7 +34,7 @@ new file mode 100644
 index 000000000000..111111111111
 --- /dev/null
 +++ b/arch/arm64/boot/dts/qcom/sdm429-nokia-deadpool.dts
-@@ -0,0 +1,491 @@
+@@ -0,0 +1,565 @@
 +// SPDX-License-Identifier: BSD-3-Clause
 +/*
 + * Bring-up Device Tree for HMD Global Nokia 3.2 (deadpool / DPL_sprout).
@@ -63,6 +66,45 @@ index 000000000000..111111111111
 +#include "sdm429.dtsi"
 +#include "pm8953.dtsi"
 +#include "pmi632.dtsi"
++
++/*
++ * SDM429 has the four cores at 0x100..0x103 only. The nodes of the other
++ * cluster describe cores that do not exist here: they fail to boot (-22) but
++ * stay "present", and because they have no idle states, cpuidle-psci (which
++ * wants idle states on every present CPU) does not register for any CPU.
++ * Same workaround as sdm429-samsung-gtowifi.dts.
++ */
++/delete-node/ &cpu0;
++/delete-node/ &cpu1;
++/delete-node/ &cpu2;
++/delete-node/ &cpu3;
++
++/ {
++	cpus {
++		cpu-map {
++			/delete-node/ cluster0;
++			/delete-node/ cluster1;
++
++			cluster0 {
++				core0 {
++					cpu = <&cpu4>;
++				};
++
++				core1 {
++					cpu = <&cpu5>;
++				};
++
++				core2 {
++					cpu = <&cpu6>;
++				};
++
++				core3 {
++					cpu = <&cpu7>;
++				};
++			};
++		};
++	};
++};
 +
 +/delete-node/ &qseecom_mem;
 +
@@ -522,4 +564,39 @@ index 000000000000..111111111111
 +
 +&xo_board {
 +	clock-frequency = <19200000>;
++};
++
++/* Cortex-A53 turbo steps: used only while cpufreq boost is on. */
++&cpu_opp_table_c1 {
++	opp-2112000000 {
++		opp-hz = /bits/ 64 <2112000000>;
++		turbo-mode;
++	};
++
++	opp-2208000000 {
++		opp-hz = /bits/ 64 <2208000000>;
++		turbo-mode;
++	};
++};
++
++&pll_opp_table_c1 {
++	opp-2112000000 {
++		opp-hz = /bits/ 64 <2112000000>;
++	};
++
++	opp-2208000000 {
++		opp-hz = /bits/ 64 <2208000000>;
++	};
++};
++
++/*
++ * Extra Adreno 504 step (stock SVS+ level, 400 MHz, gfx3d GPLL0/2). It is
++ * kept unused by the devfreq max_freq cap unless Graphics overclock is on.
++ */
++&gpu_opp_table {
++	opp-400000000 {
++		opp-hz = /bits/ 64 <400000000>;
++		required-opps = <&rpmpd_opp_svs_plus>;
++		opp-supported-hw = <0xff>;
++	};
 +};

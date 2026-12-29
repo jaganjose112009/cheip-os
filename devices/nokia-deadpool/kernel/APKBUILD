@@ -39,6 +39,7 @@ source="
 	https://github.com/yarons/linux_msm89x7/archive/$_commit.tar.gz
 	0001-arm64-dts-qcom-add-nokia-deadpool.patch
 	0002-drm-panel-st7703-add-nokia-deadpool-ski.patch
+	0004-wcn36xx-fix-wcn3660-traffic.patch
 	config-$_flavor.$arch
 	config-additions
 "
